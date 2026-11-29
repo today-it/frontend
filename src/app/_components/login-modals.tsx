@@ -28,7 +28,7 @@ export function LoginModals({
   onPasswordReset,
   socialSignup,
 }: LoginModalsProps) {
-  const loadStoredMember = useSessionStore((state) => state.loadStoredMember);
+  const saveSession = useSessionStore((state) => state.saveSession);
   const [social] = useState<SignupSocialSession | undefined>(() =>
     socialSignup
       ? {
@@ -45,21 +45,13 @@ export function LoginModals({
   const [result, setResult] = useState<LoginSubmitResult>();
   const openCycleRef = useRef(0);
 
-  function storeSession(result: Extract<LoginSubmitResult, { status: 'success' }>) {
-    localStorage.setItem('accessToken', result.accessToken);
-    localStorage.setItem('refreshToken', result.refreshToken);
-    localStorage.setItem('expiresIn', String(result.expiresIn));
-    localStorage.setItem('member', JSON.stringify(result.member));
-    loadStoredMember();
-  }
-
   /** 가입 응답에 토큰이 없어 입력한 정보로 로그인을 한 번 더 요청합니다. */
   async function handleSignedUp(values: LoginValues) {
     try {
       const result = await login(values);
 
       if (result.status === 'success') {
-        storeSession(result);
+        saveSession(result);
       }
     } catch {
       // 가입은 끝났으므로 로그인 실패는 화면에 알리지 않습니다.
@@ -104,7 +96,7 @@ export function LoginModals({
       }
 
       if (nextResult.status === 'success') {
-        storeSession(nextResult);
+        saveSession(nextResult);
         handleOpenChange(false);
         onComplete?.();
       } else if (nextResult.status === 'locked') {
