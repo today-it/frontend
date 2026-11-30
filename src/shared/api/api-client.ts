@@ -90,7 +90,7 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
   const { method = 'GET', query, body, signal } = options;
   // 서버 컴포넌트에서도 호출하므로 브라우저에서만 토큰을 읽습니다.
   const accessToken =
-    typeof localStorage === 'undefined' ? null : localStorage.getItem('accessToken');
+    typeof window === 'undefined' ? null : window.localStorage.getItem('accessToken');
 
   const response = await fetch(buildUrl(path, query), {
     method,
