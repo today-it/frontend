@@ -367,7 +367,7 @@ function PlaceDetailContent({
               </div>
             }
             rows={[
-              { label: '위치', value: place.location || place.address },
+              { label: '위치', value: place.address },
               {
                 label: '영업시간',
                 value: place.hours || '영업시간 정보를 확인할 수 없어요',
