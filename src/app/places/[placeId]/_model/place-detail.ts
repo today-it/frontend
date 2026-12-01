@@ -23,7 +23,7 @@ export interface PlaceDetail {
   photoCount: number;
   photos?: string[];
   mapImageSrc?: string;
-  location: string;
+  location: { latitude: number; longitude: number };
   hours: string | null;
   phone: string | null;
   amenities: ('parking' | 'pets' | 'walk-in' | 'indoor')[];
@@ -49,7 +49,7 @@ export const placeDetailFixture: PlaceDetail = {
   description:
     '성수동 연무장길에 있는 약 1,000평 규모의 체험형 플래그십 스토어예요. 스피어 미디어아트와 루프탑, 3층 카페까지 한 공간에서 즐길 수 있어요.',
   photoCount: 12,
-  location: '성수역 3번 출구에서 약 300m 거리',
+  location: { latitude: 37.5445, longitude: 127.0557 },
   hours: '매일 10:00 ~ 22:00',
   phone: '1644-2624',
   amenities: ['parking', 'pets', 'walk-in', 'indoor'],
@@ -116,7 +116,10 @@ export function mapPlaceDetail(place: PlaceDetailResponse): PlaceDetail {
     description: place.description ?? '',
     photoCount: place.images.length,
     photos: place.images,
-    location: `위도 ${place.location.latitude} / 경도 ${place.location.longitude}`,
+    location: {
+      latitude: place.location.latitude,
+      longitude: place.location.longitude,
+    },
     hours: hours.filter(Boolean).join(' / ') || null,
     phone: null,
     amenities: [],
