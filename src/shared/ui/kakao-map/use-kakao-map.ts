@@ -1,0 +1,110 @@
+import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
+
+import {
+  type KakaoMapInstance,
+  type KakaoMapMarker,
+  type KakaoMapPosition,
+  type KakaoMapsApi,
+  loadKakaoMapsSdk,
+} from '@/shared/lib';
+
+export type KakaoMapStatus = 'loading' | 'ready' | 'missing-key' | 'error';
+
+export interface KakaoMapPlaceMarker extends KakaoMapPosition {
+  id: string | number;
+  title: string;
+}
+
+interface UseKakaoMapOptions {
+  center: KakaoMapPosition;
+  level: number;
+  markers: KakaoMapPlaceMarker[];
+}
+
+interface UseKakaoMapResult {
+  containerRef: RefObject<HTMLDivElement | null>;
+  status: KakaoMapStatus;
+  retry: () => void;
+}
+
+export function useKakaoMap({ center, level, markers }: UseKakaoMapOptions): UseKakaoMapResult {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<KakaoMapInstance | null>(null);
+  const mapsRef = useRef<KakaoMapsApi | null>(null);
+  const mapMarkersRef = useRef<KakaoMapMarker[]>([]);
+  const configRef = useRef({ center, level, markers });
+  const [attempt, setAttempt] = useState(0);
+  const [status, setStatus] = useState<KakaoMapStatus>(
+    process.env.NEXT_PUBLIC_KAKAO_MAPS_APP_KEY ? 'loading' : 'missing-key',
+  );
+
+  useEffect(() => {
+    configRef.current = { center, level, markers };
+  }, [center, level, markers]);
+
+  useEffect(() => {
+    let isActive = true;
+    const appKey = process.env.NEXT_PUBLIC_KAKAO_MAPS_APP_KEY;
+    const container = containerRef.current;
+
+    if (!appKey || !container) return;
+
+    loadKakaoMapsSdk(appKey)
+      .then((maps) => {
+        if (!isActive) return;
+
+        mapsRef.current = maps;
+        const map = new maps.Map(container, {
+          center: new maps.LatLng(
+            configRef.current.center.latitude,
+            configRef.current.center.longitude,
+          ),
+          level: configRef.current.level,
+        });
+        mapRef.current = map;
+        setStatus('ready');
+      })
+      .catch(() => {
+        if (isActive) setStatus('error');
+      });
+
+    return () => {
+      isActive = false;
+      mapMarkersRef.current.forEach((marker) => marker.setMap(null));
+      mapMarkersRef.current = [];
+      mapRef.current = null;
+      mapsRef.current = null;
+      container.replaceChildren();
+    };
+  }, [attempt]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    const maps = mapsRef.current;
+    if (status !== 'ready' || !map || !maps) return;
+
+    map.setCenter(new maps.LatLng(center.latitude, center.longitude));
+    map.setLevel(level);
+    mapMarkersRef.current.forEach((marker) => marker.setMap(null));
+    mapMarkersRef.current = markers.map(
+      (marker) =>
+        new maps.Marker({
+          map,
+          position: new maps.LatLng(marker.latitude, marker.longitude),
+          title: marker.title,
+        }),
+    );
+
+    return () => {
+      mapMarkersRef.current.forEach((marker) => marker.setMap(null));
+      mapMarkersRef.current = [];
+    };
+  }, [center.latitude, center.longitude, level, markers, status]);
+
+  const retry = useCallback(() => {
+    setStatus('loading');
+    setAttempt((current) => current + 1);
+  }, []);
+
+  return { containerRef, status, retry };
+}
