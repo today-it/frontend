@@ -3,6 +3,7 @@
 import type { KakaoMapPosition } from '@/shared/lib';
 import { cn } from '@/shared/lib';
 import { Button } from '@/shared/ui/button';
+import { Icon } from '@/shared/ui/icon';
 
 import { type KakaoMapPlaceMarker, type KakaoMapStatus, useKakaoMap } from './use-kakao-map';
 
@@ -19,6 +20,10 @@ export interface KakaoMapProps {
   className?: string;
   /** 지도 섹션의 접근성 이름 (기본값: `'장소 지도'`) */
   label?: string;
+  /** 우측 상단 확대/축소 컨트롤 표시 여부 (기본값: `false`) */
+  showZoomControls?: boolean;
+  /** 데스크톱에서 지도 중심을 픽셀 단위로 이동할 오프셋 */
+  panOffset?: { x: number; y: number };
 }
 
 export interface KakaoMapStatusProps {
@@ -47,8 +52,15 @@ export function KakaoMap({
   level = 4,
   className,
   label = '장소 지도',
+  showZoomControls = false,
+  panOffset,
 }: KakaoMapProps) {
-  const { containerRef, status, retry } = useKakaoMap({ center, level, markers });
+  const { containerRef, status, retry, zoomIn, zoomOut } = useKakaoMap({
+    center,
+    level,
+    markers,
+    panOffset,
+  });
 
   const isReady = status === 'ready';
 
@@ -66,7 +78,47 @@ export function KakaoMap({
         className={cn('absolute inset-0', !isReady && 'invisible')}
         ref={containerRef}
       />
-      {!isReady ? <KakaoMapStatus status={status} onRetry={retry} /> : null}
+      {isReady ? (
+        showZoomControls ? (
+          <div
+            aria-label="지도 확대 및 축소"
+            className="absolute top-16 right-16 z-10 flex h-[97px] w-[48px] flex-col overflow-hidden rounded-xl border border-border-default bg-surface-default shadow-md sm:right-48"
+            role="group"
+          >
+            <button
+              aria-label="지도 확대"
+              className="flex w-full flex-1 items-center justify-center text-icon-default transition-colors hover:bg-surface-subtle active:bg-surface-placeholder"
+              onClick={zoomIn}
+              type="button"
+            >
+              <Icon name="add" size={24} />
+            </button>
+            <div aria-hidden="true" className="h-[1px] w-full shrink-0 bg-border-default" />
+            <button
+              aria-label="지도 축소"
+              className="flex w-full flex-1 items-center justify-center text-icon-default transition-colors hover:bg-surface-subtle active:bg-surface-placeholder"
+              onClick={zoomOut}
+              type="button"
+            >
+              <svg
+                aria-hidden="true"
+                fill="none"
+                height="24"
+                stroke="currentColor"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth="2"
+                viewBox="0 0 24 24"
+                width="24"
+              >
+                <path d="M5 12h14" />
+              </svg>
+            </button>
+          </div>
+        ) : null
+      ) : (
+        <KakaoMapStatus status={status} onRetry={retry} />
+      )}
     </section>
   );
 }
