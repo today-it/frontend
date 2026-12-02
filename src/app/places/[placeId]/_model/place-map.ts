@@ -7,6 +7,7 @@ export interface PlaceMapRouteState {
   destination: KakaoMapPosition;
   origin: KakaoMapPosition | null;
   transport: PlaceMapTransport;
+  originLabel?: string;
 }
 
 type SearchParams = Record<string, string | string[] | undefined>;
@@ -87,6 +88,11 @@ export function getPlaceMapHref(
  * URL 쿼리 파라미터와 장소 기본 좌표로 지도 / 길찾기 화면의 초기 경로 상태를 계산한다.
  *
  * 쿼리의 도착지 좌표는 `placeLocation`과 정확히 일치할 때만 채택하고, 출발지 좌표가 유효하지 않으면 `null`, 이동수단이 허용값이 아니면 `walking`으로 보정한다.
+ * `originLabel`은 유효한 출발지 좌표가 있고 공백 제거 후 200자 이하일 때만 결과에 포함한다.
+ *
+ * @param params URL 쿼리 파라미터 객체
+ * @param placeLocation 기준이 되는 장소 기본 좌표
+ * @returns 정규화된 도착지 / 출발지 / 이동수단 / 출발지 라벨 상태
  */
 export function getPlaceMapRouteState(
   params: SearchParams,
@@ -110,5 +116,33 @@ export function getPlaceMapRouteState(
   const transport: PlaceMapTransport =
     transportParam === 'transit' || transportParam === 'driving' ? transportParam : 'walking';
 
-  return { destination, origin, transport };
+  const label = firstParam(params.originLabel)?.trim();
+  const originLabel = origin && label && label.length <= 200 ? label : undefined;
+  return { destination, origin, transport, ...(originLabel ? { originLabel } : {}) };
+}
+
+/**
+ * 선택한 출발지 좌표와 라벨을 반영한 길찾기 경로와 쿼리 문자열을 생성한다.
+ *
+ * 현재 `state`의 도착지 좌표와 이동수단을 유지한 채 `originLatitude` / `originLongitude` / `originLabel` 파라미터를 설정한다.
+ *
+ * @param placeId 대상 장소 식별자
+ * @param state 도착지 좌표와 이동수단을 포함한 현재 경로 상태
+ * @param origin 선택한 출발지의 좌표와 표시 라벨
+ * @returns 출발지 정보가 반영된 길찾기 경로 문자열
+ */
+export function getSelectedOriginHref(
+  placeId: string,
+  state: PlaceMapRouteState,
+  origin: KakaoMapPosition & { label: string },
+) {
+  const url = new URL(
+    getPlaceMapHref(placeId, state.destination, 'directions'),
+    'https://todayit.local',
+  );
+  url.searchParams.set('transport', state.transport);
+  url.searchParams.set('originLatitude', String(origin.latitude));
+  url.searchParams.set('originLongitude', String(origin.longitude));
+  url.searchParams.set('originLabel', origin.label);
+  return `${url.pathname}?${url.searchParams.toString()}`;
 }

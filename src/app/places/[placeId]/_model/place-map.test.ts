@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { getPlaceMapHref, getPlaceMapRouteState } from './place-map';
+import { getPlaceMapHref, getPlaceMapRouteState, getSelectedOriginHref } from './place-map';
 
 const placeLocation = { latitude: 37.5445, longitude: 127.0557 };
 
@@ -94,5 +94,67 @@ describe('getPlaceMapRouteState', () => {
         placeLocation,
       ).origin,
     ).toBeNull();
+  });
+
+  it.each([
+    { originLatitude: ['37.5', '37.6'], originLongitude: '127' },
+    { originLatitude: '37.5', originLongitude: ['127', '128'] },
+    { originLatitude: 'NaN', originLongitude: '127' },
+    { originLatitude: '37.5', originLongitude: 'Infinity' },
+    { originLatitude: '91', originLongitude: '127' },
+    { originLatitude: '37.5', originLongitude: '181' },
+    { originLatitude: '37.5' },
+  ])('중복되거나 유효하지 않은 선택 좌표를 복원하지 않는다: %j', (params) => {
+    expect(getPlaceMapRouteState(params, placeLocation).origin).toBeNull();
+  });
+
+  it('출발지를 선택한 URL도 장소 도착지와 도보 기본값을 유지한다', () => {
+    expect(
+      getPlaceMapRouteState(
+        {
+          originLatitude: '37.5665',
+          originLongitude: '126.978',
+          destinationLatitude: '35',
+          destinationLongitude: '129',
+          transport: 'invalid',
+        },
+        placeLocation,
+      ),
+    ).toEqual({
+      destination: placeLocation,
+      origin: { latitude: 37.5665, longitude: 126.978 },
+      transport: 'walking',
+    });
+  });
+});
+
+describe('선택한 출발지 URL', () => {
+  it('선택 좌표와 주소를 인코딩하고 목적지와 이동수단을 보존한다', () => {
+    const href = getSelectedOriginHref(
+      '42',
+      { destination: placeLocation, origin: null, transport: 'walking' },
+      { latitude: 37.57, longitude: 126.99, label: '서울 종로구 & 창덕궁길 50' },
+    );
+    const url = new URL(href, 'https://todayit.local');
+    expect(url.pathname).toBe('/places/42/directions');
+    expect(getPlaceMapRouteState(Object.fromEntries(url.searchParams), placeLocation)).toEqual({
+      destination: placeLocation,
+      transport: 'walking',
+      origin: { latitude: 37.57, longitude: 126.99 },
+      originLabel: '서울 종로구 & 창덕궁길 50',
+    });
+  });
+  it('좌표 없는 주소와 중복/너무 긴 주소는 복원하지 않는다', () => {
+    expect(
+      getPlaceMapRouteState({ originLabel: '서울' }, placeLocation).originLabel,
+    ).toBeUndefined();
+    for (const label of [['서울', '부산'], 'a'.repeat(201), '  ']) {
+      expect(
+        getPlaceMapRouteState(
+          { originLatitude: '37.5', originLongitude: '127', originLabel: label },
+          placeLocation,
+        ).originLabel,
+      ).toBeUndefined();
+    }
   });
 });
