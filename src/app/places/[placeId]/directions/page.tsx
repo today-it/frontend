@@ -12,6 +12,13 @@ export const metadata: Metadata = {
   description: '장소를 도착지로 설정해 길찾기를 시작하세요.',
 };
 
+interface PlaceDirectionsPageProps {
+  /** `placeId` 동적 세그먼트를 담은 Promise */
+  params: Promise<{ placeId: string }>;
+  /** 길찾기 화면의 URL 쿼리 파라미터 Promise */
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}
+
 /**
  * 장소 길찾기 페이지를 서버에서 렌더링하는 PlaceDirectionsPage 컴포넌트입니다.
  *
@@ -20,10 +27,7 @@ export const metadata: Metadata = {
 export default async function PlaceDirectionsPage({
   params,
   searchParams,
-}: {
-  params: Promise<{ placeId: string }>;
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
+}: PlaceDirectionsPageProps) {
   const [{ placeId }, query] = await Promise.all([params, searchParams]);
   if (!/^\d+$/.test(placeId) || !Number.isSafeInteger(Number(placeId))) notFound();
 

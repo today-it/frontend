@@ -71,6 +71,15 @@ export const placeDetailFixture: PlaceDetail = {
   })),
 };
 
+/**
+ * 선택한 메뉴 분류에 해당하는 장소 메뉴 목록을 반환한다.
+ *
+ * `category`가 `'전체'`이면 원본 메뉴 목록을 그대로 반환한다.
+ *
+ * @param menus 전체 장소 메뉴 목록
+ * @param category 필터링할 메뉴 분류
+ * @returns 선택한 분류에 속하는 메뉴 목록
+ */
 export function filterPlaceMenus(menus: readonly PlaceMenu[], category: MenuCategory) {
   return category === '전체' ? menus : menus.filter((menu) => menu.category === category);
 }
@@ -90,10 +99,28 @@ export const placeDetailWithImagesFixture: PlaceDetail = {
   })),
 };
 
+/**
+ * 현재 사진 인덱스를 기준으로 이전 또는 다음 사진 인덱스를 순환 계산한다.
+ *
+ * 전체 사진 수 `total`이 0 이하이면 `0`을 반환한다.
+ *
+ * @param current 현재 표시 중인 사진의 0 기반 인덱스
+ * @param direction 이동 방향 (이전: `-1` / 다음: `1`)
+ * @param total 전체 사진 개수
+ * @returns 계산된 다음 사진 인덱스
+ */
 export function getNextPhoto(current: number, direction: -1 | 1, total: number) {
   return total > 0 ? (current + direction + total) % total : 0;
 }
 
+/**
+ * 장소 상세 API 응답을 화면 렌더링용 `PlaceDetail` 모델로 변환한다.
+ *
+ * 카테고리 코드는 `placeConcepts`에 일치하는 라벨로 치환하고, 영업시간과 방문객 안내 정보를 화면 표시 형식에 맞게 가공한다.
+ *
+ * @param place 백엔드 장소 상세 응답 객체
+ * @returns 화면에서 사용하는 `PlaceDetail` 객체
+ */
 export function mapPlaceDetail(place: PlaceDetailResponse): PlaceDetail {
   const timeLabel = (value: string) => (value.split('T')[1] ?? value).slice(0, 5);
   const hours = place.openingHours.map((entry) => {

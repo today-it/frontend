@@ -12,18 +12,19 @@ export const metadata: Metadata = {
   description: '장소의 위치를 지도에서 확인하세요.',
 };
 
+interface PlaceMapPageProps {
+  /** `placeId` 동적 세그먼트를 담은 Promise */
+  params: Promise<{ placeId: string }>;
+  /** 지도 화면의 URL 쿼리 파라미터 Promise */
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}
+
 /**
  * 장소 지도 페이지를 서버에서 렌더링하는 PlaceMapPage 컴포넌트입니다.
  *
  * `placeId` 형식 검증과 장소 상세 조회 결과에서 404 오류가 발생하면 `notFound()`를 호출하고, 정상 조회 시 쿼리 파라미터로 경로 상태를 계산해 `PlaceMapView`에 전달합니다.
  */
-export default async function PlaceMapPage({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ placeId: string }>;
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
+export default async function PlaceMapPage({ params, searchParams }: PlaceMapPageProps) {
   const [{ placeId }, query] = await Promise.all([params, searchParams]);
   if (!/^\d+$/.test(placeId) || !Number.isSafeInteger(Number(placeId))) notFound();
 

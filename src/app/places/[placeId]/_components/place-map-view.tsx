@@ -10,13 +10,55 @@ import type { PlaceDetail } from '../_model/place-detail';
 import { getPlaceMapHref, type PlaceMapRouteState, type PlaceMapScreen } from '../_model/place-map';
 
 interface PlaceMapViewProps {
+  /** 지도와 정보 패널에 표시할 장소 상세 정보 */
   place: PlaceDetail;
+  /** 표시할 화면 모드 (`'map'` 또는 `'directions'`) */
   screen: PlaceMapScreen;
+  /** 서버에서 계산한 초기 도착지 / 출발지 / 이동수단 상태 */
   routeState: PlaceMapRouteState;
 }
 
 type OriginStatus = 'loading' | 'ready' | 'unavailable';
 type OriginSource = 'selected' | 'current' | null;
+
+interface PlacePanelProps {
+  /** 패널에 표시할 장소 상세 정보 */
+  place: PlaceDetail;
+  /** 길찾기 링크 생성에 사용할 도착지 포함 경로 상태 */
+  routeState: PlaceMapRouteState;
+}
+
+interface DirectionsPanelProps {
+  /** 현재 적용된 출발지 출처 (`'selected'` / `'current'` / `null`) */
+  originSource: OriginSource;
+  /** 출발지 위치 조회 상태 (`'loading'` / `'ready'` / `'unavailable'`) */
+  originStatus: OriginStatus;
+  /** 도착지로 표시할 장소 상세 정보 */
+  place: PlaceDetail;
+  /** 출발지 / 도착지 / 이동수단을 담은 현재 경로 상태 */
+  routeState: PlaceMapRouteState;
+}
+
+interface RouteLocationProps {
+  /** 출발 또는 도착 구분 배지 문구 */
+  label: string;
+  /** 위치 이름 또는 상태 문구 */
+  value: string;
+  /** 주소 등 보조 설명 문구 */
+  description?: string;
+}
+
+interface TransportChipProps {
+  /** 칩에 표시할 이동수단 이름 */
+  children: string;
+  /** 현재 선택된 이동수단 여부 */
+  selected: boolean;
+}
+
+interface DisabledActionChipProps {
+  /** 비활성화 버튼에 표시할 문구 */
+  children: string;
+}
 
 /**
  * 장소 지도 화면과 길찾기 진입 화면을 렌더링하는 PlaceMapView 컴포넌트입니다.
@@ -110,7 +152,7 @@ export function PlaceMapView({ place, screen, routeState }: PlaceMapViewProps) {
  *
  * `routeState.destination` 좌표를 기준으로 길찾기 화면 이동 경로를 생성합니다.
  */
-function PlacePanel({ place, routeState }: { place: PlaceDetail; routeState: PlaceMapRouteState }) {
+function PlacePanel({ place, routeState }: PlacePanelProps) {
   return (
     <div className="flex flex-col gap-24">
       <div className="flex flex-col gap-8">
@@ -139,17 +181,7 @@ function PlacePanel({ place, routeState }: { place: PlaceDetail; routeState: Pla
  *
  * 출발지 지정 버튼은 현재 비활성 상태로 표시하며, 선택된 이동수단은 `routeState.transport` 값으로 강조합니다.
  */
-function DirectionsPanel({
-  originSource,
-  originStatus,
-  place,
-  routeState,
-}: {
-  originSource: OriginSource;
-  originStatus: OriginStatus;
-  place: PlaceDetail;
-  routeState: PlaceMapRouteState;
-}) {
+function DirectionsPanel({ originSource, originStatus, place, routeState }: DirectionsPanelProps) {
   return (
     <div className="flex flex-col gap-24">
       <Link
@@ -179,6 +211,10 @@ function DirectionsPanel({
  * 출발지 출처와 조회 상태에 따라 화면에 표시할 출발지 문구를 반환한다.
  *
  * 현재 위치나 선택한 위치가 있으면 해당 문구를 우선 반환하고, 조회 중이면 대기 문구, 사용할 수 없으면 미지정 문구를 반환한다.
+ *
+ * @param source 현재 적용된 출발지 출처
+ * @param status 출발지 위치 조회 상태
+ * @returns 화면에 표시할 출발지 안내 문구
  */
 function getOriginLabel(source: OriginSource, status: OriginStatus) {
   if (source === 'current') return '현재 위치';
@@ -192,15 +228,7 @@ function getOriginLabel(source: OriginSource, status: OriginStatus) {
  *
  * `label`이 `출발`일 때 상태 변경을 보조기기에 알리기 위해 `aria-live="polite"`를 적용합니다.
  */
-function RouteLocation({
-  label,
-  value,
-  description,
-}: {
-  label: string;
-  value: string;
-  description?: string;
-}) {
+function RouteLocation({ label, value, description }: RouteLocationProps) {
   return (
     <div className="flex min-w-0 items-start gap-12">
       <span className="inline-flex h-28 shrink-0 items-center rounded-full bg-surface-subtle px-10 text-caption-c1 text-text-secondary">
@@ -224,7 +252,7 @@ function RouteLocation({
  *
  * `selected`가 `true`이면 반전 배경 스타일과 `aria-current="true"` 속성을 적용합니다.
  */
-function TransportChip({ children, selected }: { children: string; selected: boolean }) {
+function TransportChip({ children, selected }: TransportChipProps) {
   return (
     <span
       aria-current={selected ? 'true' : undefined}
@@ -244,7 +272,7 @@ function TransportChip({ children, selected }: { children: string; selected: boo
  *
  * `disabled` 속성이 고정된 버튼으로 렌더링합니다.
  */
-function DisabledActionChip({ children }: { children: string }) {
+function DisabledActionChip({ children }: DisabledActionChipProps) {
   return (
     <button
       className="inline-flex h-36 cursor-not-allowed items-center rounded-full border border-border-disabled bg-surface-default px-16 text-caption-c1 text-text-disabled"
