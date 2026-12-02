@@ -1,13 +1,21 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { TopHeader } from '@/app/_components/top-header';
 import { ButtonLink, KakaoMap, type KakaoMapPlaceMarker } from '@/shared/ui';
 
 import type { PlaceDetail } from '../_model/place-detail';
-import { getPlaceMapHref, type PlaceMapRouteState, type PlaceMapScreen } from '../_model/place-map';
+import {
+  getPlaceMapHref,
+  getPlaceMapRouteState,
+  getSelectedOriginHref,
+  type PlaceMapRouteState,
+  type PlaceMapScreen,
+} from '../_model/place-map';
+import { OriginAddressSearch } from './origin-address-search';
 
 interface PlaceMapViewProps {
   /** 지도와 정보 패널에 표시할 장소 상세 정보 */
@@ -65,15 +73,30 @@ interface DisabledActionChipProps {
  *
  * `screen` 값에 따라 장소 정보 패널 또는 길찾기 패널을 지도 위에 표시하며, 길찾기 화면에서 출발지가 전달되지 않은 경우 브라우저 위치 정보로 현재 위치를 조회합니다.
  */
-export function PlaceMapView({ place, screen, routeState }: PlaceMapViewProps) {
+export function PlaceMapView({ place, screen, routeState: initialRouteState }: PlaceMapViewProps) {
+  const searchParams = useSearchParams();
+  const queryKey = searchParams.toString();
+  const routeState = useMemo(() => {
+    const query = new URLSearchParams(queryKey);
+    const params = Object.fromEntries(
+      [...query.keys()].map((key) => {
+        const values = query.getAll(key);
+        return [key, values.length === 1 ? values[0] : values];
+      }),
+    );
+    return getPlaceMapRouteState(params, initialRouteState.destination);
+  }, [queryKey, initialRouteState.destination]);
   const isDirections = screen === 'directions';
-  const [origin, setOrigin] = useState(routeState.origin);
-  const [originStatus, setOriginStatus] = useState<OriginStatus>(
-    routeState.origin ? 'ready' : 'loading',
-  );
-  const [originSource, setOriginSource] = useState<OriginSource>(
-    routeState.origin ? 'selected' : null,
-  );
+  const [currentOrigin, setCurrentOrigin] = useState<PlaceMapRouteState['origin']>(null);
+  const [currentStatus, setCurrentStatus] = useState<OriginStatus>('loading');
+  const hasSelectedOrigin = routeState.origin !== null;
+  const origin = routeState.origin ?? currentOrigin;
+  const originStatus = hasSelectedOrigin ? 'ready' : currentStatus;
+  const originSource: OriginSource = hasSelectedOrigin
+    ? 'selected'
+    : currentOrigin
+      ? 'current'
+      : null;
   const markers = useMemo<KakaoMapPlaceMarker[]>(() => {
     const placeMarker = {
       id: place.id,
@@ -85,27 +108,25 @@ export function PlaceMapView({ place, screen, routeState }: PlaceMapViewProps) {
   }, [origin, place.id, place.name, routeState.destination]);
 
   useEffect(() => {
-    if (!isDirections || routeState.origin) return;
+    if (!isDirections || hasSelectedOrigin) return;
     let active = true;
 
     const requestId = window.setTimeout(() => {
       if (!navigator.geolocation) {
-        if (active) setOriginStatus('unavailable');
+        if (active) setCurrentStatus('unavailable');
         return;
       }
 
       navigator.geolocation.getCurrentPosition(
         ({ coords }) => {
           if (!active) return;
-          setOrigin({ latitude: coords.latitude, longitude: coords.longitude });
-          setOriginStatus('ready');
-          setOriginSource('current');
+          setCurrentOrigin({ latitude: coords.latitude, longitude: coords.longitude });
+          setCurrentStatus('ready');
         },
         () => {
           if (!active) return;
-          setOrigin(null);
-          setOriginStatus('unavailable');
-          setOriginSource(null);
+          setCurrentOrigin(null);
+          setCurrentStatus('unavailable');
         },
         { enableHighAccuracy: false, maximumAge: 0, timeout: 10_000 },
       );
@@ -115,7 +136,7 @@ export function PlaceMapView({ place, screen, routeState }: PlaceMapViewProps) {
       active = false;
       window.clearTimeout(requestId);
     };
-  }, [isDirections, routeState.origin]);
+  }, [isDirections, hasSelectedOrigin]);
 
   return (
     <>
@@ -129,7 +150,7 @@ export function PlaceMapView({ place, screen, routeState }: PlaceMapViewProps) {
         />
         <aside
           aria-label={isDirections ? '길찾기 정보' : '장소 정보'}
-          className="absolute inset-x-16 top-16 z-10 rounded-2xl border border-border-default bg-surface-default p-24 shadow-lg sm:inset-x-auto sm:left-24 sm:w-[440px]"
+          className="absolute inset-x-16 top-16 z-10 max-h-[calc(100%-32px)] overflow-y-auto rounded-2xl border border-border-default bg-surface-default p-24 shadow-lg sm:inset-x-auto sm:left-24 sm:w-[440px]"
         >
           {isDirections ? (
             <DirectionsPanel
@@ -179,9 +200,23 @@ function PlacePanel({ place, routeState }: PlacePanelProps) {
 /**
  * 길찾기 화면에서 출발지 / 도착지 정보와 이동수단 / 출발지 지정 옵션을 표시하는 내부 컴포넌트입니다.
  *
- * 출발지 지정 버튼은 현재 비활성 상태로 표시하며, 선택된 이동수단은 `routeState.transport` 값으로 강조합니다.
+ * 주소 검색에서 선택한 출발지를 URL에 반영하며, 선택된 이동수단은 `routeState.transport` 값으로 강조합니다.
  */
 function DirectionsPanel({ originSource, originStatus, place, routeState }: DirectionsPanelProps) {
+  const [searching, setSearching] = useState(false);
+  const searchButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const close = () => setSearching(false);
+    window.addEventListener('popstate', close);
+    return () => window.removeEventListener('popstate', close);
+  }, []);
+  /**
+   * 출발지 주소 검색 입력을 닫고 주소 검색 버튼으로 포커스를 되돌린다.
+   */
+  function closeSearch() {
+    setSearching(false);
+    searchButton.current?.focus();
+  }
   return (
     <div className="flex flex-col gap-24">
       <Link
@@ -191,7 +226,25 @@ function DirectionsPanel({ originSource, originStatus, place, routeState }: Dire
         ‹ 장소 상세 보기
       </Link>
       <div className="flex flex-col gap-16">
-        <RouteLocation label="출발" value={getOriginLabel(originSource, originStatus)} />
+        {searching ? (
+          <OriginAddressSearch
+            placeId={place.id}
+            onCancel={closeSearch}
+            onSelect={(address) => {
+              closeSearch();
+              window.history.pushState(
+                null,
+                '',
+                getSelectedOriginHref(place.id, routeState, address),
+              );
+            }}
+          />
+        ) : (
+          <RouteLocation
+            label="출발"
+            value={routeState.originLabel ?? getOriginLabel(originSource, originStatus)}
+          />
+        )}
         <RouteLocation label="도착" value={place.name} description={place.address} />
       </div>
       <div aria-label="이동수단" className="flex flex-wrap gap-8" role="group">
@@ -200,7 +253,15 @@ function DirectionsPanel({ originSource, originStatus, place, routeState }: Dire
         <TransportChip selected={routeState.transport === 'driving'}>자동차</TransportChip>
       </div>
       <div aria-label="출발지 지정 방법" className="flex flex-wrap gap-8" role="group">
-        <DisabledActionChip>주소 검색</DisabledActionChip>
+        <button
+          aria-expanded={searching}
+          className="inline-flex h-36 items-center rounded-full border border-border-default bg-surface-default px-20 text-caption-c1 text-text-primary outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
+          onClick={() => setSearching(true)}
+          ref={searchButton}
+          type="button"
+        >
+          주소 검색
+        </button>
         <DisabledActionChip>지도에서 선택</DisabledActionChip>
       </div>
     </div>
@@ -237,7 +298,7 @@ function RouteLocation({ label, value, description }: RouteLocationProps) {
       <div className="flex min-w-0 flex-col gap-4">
         <p
           aria-live={label === '출발' ? 'polite' : undefined}
-          className="text-body-b2 text-text-primary"
+          className="text-body-b2 break-words text-text-primary"
         >
           {value}
         </p>
