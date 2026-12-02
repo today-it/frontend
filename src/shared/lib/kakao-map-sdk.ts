@@ -37,10 +37,21 @@ interface KakaoMapsWindow extends Window {
 
 let sdkPromise: Promise<KakaoMapsApi> | null = null;
 
+/**
+ * 전역 `window`에 등록된 카카오 지도 `maps` API 객체를 조회한다.
+ *
+ * @returns 로드된 `kakao.maps` 객체 또는 미로드 시 `undefined`
+ */
 function getMapsApi() {
   return (window as KakaoMapsWindow).kakao?.maps;
 }
 
+/**
+ * `kakao.maps.load` 완료를 기다린 뒤 초기화된 카카오 지도 API 객체를 반환한다.
+ * 전역 `kakao.maps` 객체를 찾을 수 없으면 에러로 거부한다.
+ *
+ * @returns 초기화가 완료된 `KakaoMapsApi` Promise
+ */
 function waitForMapsApi() {
   return new Promise<KakaoMapsApi>((resolve, reject) => {
     const maps = getMapsApi();
@@ -53,6 +64,15 @@ function waitForMapsApi() {
   });
 }
 
+/**
+ * 카카오 지도 JavaScript SDK를 비동기로 로드하고 초기화된 API 객체를 반환한다.
+ *
+ * 진행 중이거나 완료된 로드 요청이 있으면 같은 Promise를 재사용한다.
+ * `appKey`가 비어 있으면 즉시 에러로 거부하고, 스크립트 로드 / 초기화에 실패하면 연결된 스크립트 요소와 캐시된 Promise를 정리한 뒤 에러를 전파한다.
+ *
+ * @param appKey 카카오 지도 JavaScript 앱 키
+ * @returns 초기화가 완료된 `KakaoMapsApi` Promise
+ */
 export function loadKakaoMapsSdk(appKey: string): Promise<KakaoMapsApi> {
   if (!appKey) {
     return Promise.reject(new Error('카카오 지도 앱 키가 설정되지 않았습니다.'));
