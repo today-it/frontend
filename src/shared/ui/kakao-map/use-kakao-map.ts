@@ -27,6 +27,15 @@ interface UseKakaoMapResult {
   retry: () => void;
 }
 
+/**
+ * 카카오 지도 SDK 로드와 지도 인스턴스 / 마커 동기화 상태를 관리하는 훅이다.
+ *
+ * `NEXT_PUBLIC_KAKAO_MAPS_APP_KEY`가 없으면 `'missing-key'` 상태를 유지한다.
+ * 지도가 준비되면 `center` / `level` / `markers` 변경에 맞춰 중심 좌표 / 확대 레벨 / 마커를 갱신하며, 언마운트 또는 재시도 시 마커와 컨테이너 DOM을 정리한다.
+ *
+ * @param options 지도 중심 좌표 / 확대 레벨 / 표시할 마커 목록
+ * @returns 지도 컨테이너 ref / 현재 로딩 상태 / 로드 재시도 함수를 포함한 객체
+ */
 export function useKakaoMap({ center, level, markers }: UseKakaoMapOptions): UseKakaoMapResult {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<KakaoMapInstance | null>(null);

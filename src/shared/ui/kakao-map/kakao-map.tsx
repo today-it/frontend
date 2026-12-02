@@ -18,6 +18,17 @@ export interface KakaoMapProps {
 
 const defaultMarkers: KakaoMapPlaceMarker[] = [];
 
+/**
+ * 지정한 중심 좌표와 마커 목록을 카카오 지도에 렌더링하는 공용 KakaoMap 컴포넌트입니다.
+ *
+ * 내부적으로 `useKakaoMap` 훅을 사용해 SDK 로드와 지도 상태 동기화를 처리합니다.
+ * 지도가 준비되기 전에는 지도 컨테이너를 숨기고 `KakaoMapStatus`로 로딩 / 앱 키 미설정 / 오류 상태를 표시합니다.
+ *
+ * @example
+ * ```tsx
+ * <KakaoMap center={{ latitude: 37.5665, longitude: 126.978 }} markers={markers} />
+ * ```
+ */
 export function KakaoMap({
   center,
   markers = defaultMarkers,
@@ -48,6 +59,16 @@ export function KakaoMap({
   );
 }
 
+/**
+ * 카카오 지도의 로딩 / 앱 키 미설정 / 오류 상태를 오버레이로 표시하는 공용 KakaoMapStatus 컴포넌트입니다.
+ *
+ * `status`가 `'ready'`이면 아무것도 렌더링하지 않습니다.
+ * `'error'` 상태에서 `onRetry`가 전달되면 다시 시도 버튼을 표시해 콜백을 호출합니다.
+ *
+ * @param props 지도 상태와 재시도 콜백을 포함한 props 객체
+ * @param props.status 현재 지도 로딩 상태
+ * @param props.onRetry 오류 상태에서 다시 시도 버튼 클릭 시 호출되는 콜백
+ */
 export function KakaoMapStatus({
   status,
   onRetry,
