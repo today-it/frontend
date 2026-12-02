@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { TopHeader } from '@/app/_components/top-header';
-import { ButtonLink, KakaoMap, type KakaoMapPlaceMarker } from '@/shared/ui';
+import { ButtonLink, Icon, KakaoMap, type KakaoMapPlaceMarker } from '@/shared/ui';
 
 import type { PlaceDetail } from '../_model/place-detail';
 import {
@@ -98,14 +98,15 @@ export function PlaceMapView({ place, screen, routeState: initialRouteState }: P
       ? 'current'
       : null;
   const markers = useMemo<KakaoMapPlaceMarker[]>(() => {
-    const placeMarker = {
+    const placeMarker: KakaoMapPlaceMarker = {
       id: place.id,
       title: place.name,
+      variant: isDirections ? 'pin' : 'pill',
       ...routeState.destination,
     };
 
     return origin ? [{ id: 'origin', title: '출발지', ...origin }, placeMarker] : [placeMarker];
-  }, [origin, place.id, place.name, routeState.destination]);
+  }, [isDirections, origin, place.id, place.name, routeState.destination]);
 
   useEffect(() => {
     if (!isDirections || hasSelectedOrigin) return;
@@ -138,8 +139,10 @@ export function PlaceMapView({ place, screen, routeState: initialRouteState }: P
     };
   }, [isDirections, hasSelectedOrigin]);
 
+  const panOffset = useMemo(() => (isDirections ? undefined : { x: -240, y: 0 }), [isDirections]);
+
   return (
-    <>
+    <div className="[--td-size-header-height:64px]">
       <TopHeader showSearchArea={false} />
       <main className="relative h-[calc(100dvh-var(--spacing-header-height))] min-h-[360px] w-full">
         <KakaoMap
@@ -147,10 +150,14 @@ export function PlaceMapView({ place, screen, routeState: initialRouteState }: P
           className="h-full !min-h-0 w-full rounded-none"
           label={isDirections ? `${place.name} 길찾기 지도` : `${place.name} 지도`}
           markers={markers}
+          panOffset={panOffset}
+          showZoomControls={!isDirections}
         />
         <aside
           aria-label={isDirections ? '길찾기 정보' : '장소 정보'}
-          className="absolute inset-x-16 top-16 z-10 max-h-[calc(100%-32px)] overflow-y-auto rounded-2xl border border-border-default bg-surface-default p-24 shadow-lg sm:inset-x-auto sm:left-24 sm:w-[440px]"
+          className={`absolute inset-x-16 top-16 z-10 max-h-[calc(100%-32px)] overflow-y-auto rounded-2xl bg-surface-default p-24 shadow-lg sm:inset-x-auto sm:left-48 sm:w-[440px] ${
+            isDirections ? 'border border-border-default' : 'ring-1 ring-border-default ring-inset'
+          }`}
         >
           {isDirections ? (
             <DirectionsPanel
@@ -164,7 +171,7 @@ export function PlaceMapView({ place, screen, routeState: initialRouteState }: P
           )}
         </aside>
       </main>
-    </>
+    </div>
   );
 }
 
@@ -176,18 +183,22 @@ export function PlaceMapView({ place, screen, routeState: initialRouteState }: P
 function PlacePanel({ place, routeState }: PlacePanelProps) {
   return (
     <div className="flex flex-col gap-24">
-      <div className="flex flex-col gap-8">
-        <h1 className="text-heading-h3 text-text-primary">{place.name}</h1>
-        <p className="text-body-b2 text-text-secondary">{place.address}</p>
-      </div>
       <Link
-        className="w-fit text-body-b3 text-text-brand underline underline-offset-4"
+        className="inline-flex w-fit items-center gap-8 text-body-b3 text-text-primary hover:underline"
         href={`/places/${encodeURIComponent(place.id)}`}
       >
-        장소 상세 보기
+        <Icon name="chevron-left" size={24} />
+        <span>장소 상세 보기</span>
       </Link>
+      <div className="flex flex-col gap-8">
+        <h1 className="truncate text-heading-h3 text-text-primary">{place.name}</h1>
+        <p className="flex items-center gap-4 text-body-b2 text-text-secondary">
+          <Icon className="shrink-0" name="map" size={24} tone="muted" />
+          <span className="truncate">{place.address}</span>
+        </p>
+      </div>
       <ButtonLink
-        className="w-full bg-surface-cta hover:bg-state-cta-hover active:bg-state-cta-pressed"
+        className="h-[60px] w-full bg-surface-cta hover:bg-state-cta-hover active:bg-state-cta-pressed"
         href={getPlaceMapHref(place.id, routeState.destination, 'directions')}
         icon="navigation"
       >
