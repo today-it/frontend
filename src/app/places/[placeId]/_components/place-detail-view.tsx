@@ -42,9 +42,13 @@ const amenityLabels = {
   indoor: '실내 공간',
 };
 export interface PlaceDetailViewProps {
+  /** 화면에 표시할 장소 상세 정보 */
   place: PlaceDetail;
+  /** 초기 좋아요 상태 (기본값: `false`) */
   initialLiked?: boolean;
+  /** 초기 스크랩 상태 (기본값: `false`) */
   initialBookmarked?: boolean;
+  /** 지도 미리보기 오류 상태 초기값 (기본값: `false`) */
   initialMapError?: boolean;
 }
 
@@ -107,6 +111,9 @@ function PlaceDetailContent({
    * 상단 액션 버튼 영역 아래에 장소 상세 알림 토스트를 표시한다.
    *
    * `link`가 `true`이면 스크랩 목록 모달을 여는 액션을 함께 추가한다.
+   *
+   * @param title 토스트에 표시할 안내 문구
+   * @param link 스크랩 목록 보기 액션 버튼 표시 여부 (기본값: `false`)
    */
   function showNotice(title: string, link = false) {
     toast.add({

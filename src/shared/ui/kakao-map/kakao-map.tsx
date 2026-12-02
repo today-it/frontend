@@ -9,11 +9,23 @@ import { type KakaoMapPlaceMarker, type KakaoMapStatus, useKakaoMap } from './us
 export type { KakaoMapPlaceMarker } from './use-kakao-map';
 
 export interface KakaoMapProps {
+  /** 지도 중심 좌표 */
   center: KakaoMapPosition;
+  /** 지도에 표시할 장소 마커 목록 (기본값: 빈 배열) */
   markers?: KakaoMapPlaceMarker[];
+  /** 카카오 지도 확대 레벨 (기본값: `4`) */
   level?: number;
+  /** 지도 섹션에 추가로 적용할 CSS 클래스명 */
   className?: string;
+  /** 지도 섹션의 접근성 이름 (기본값: `'장소 지도'`) */
   label?: string;
+}
+
+export interface KakaoMapStatusProps {
+  /** 현재 지도 로딩 상태 */
+  status: KakaoMapStatus;
+  /** 오류 상태에서 다시 시도 버튼 클릭 시 호출되는 콜백 */
+  onRetry?: () => void;
 }
 
 const defaultMarkers: KakaoMapPlaceMarker[] = [];
@@ -64,18 +76,8 @@ export function KakaoMap({
  *
  * `status`가 `'ready'`이면 아무것도 렌더링하지 않습니다.
  * `'error'` 상태에서 `onRetry`가 전달되면 다시 시도 버튼을 표시해 콜백을 호출합니다.
- *
- * @param props 지도 상태와 재시도 콜백을 포함한 props 객체
- * @param props.status 현재 지도 로딩 상태
- * @param props.onRetry 오류 상태에서 다시 시도 버튼 클릭 시 호출되는 콜백
  */
-export function KakaoMapStatus({
-  status,
-  onRetry,
-}: {
-  status: KakaoMapStatus;
-  onRetry?: () => void;
-}) {
+export function KakaoMapStatus({ status, onRetry }: KakaoMapStatusProps) {
   if (status === 'ready') return null;
 
   if (status === 'loading') {
