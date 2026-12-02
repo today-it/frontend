@@ -5,10 +5,16 @@ export interface KakaoMapPosition {
 
 export interface KakaoMapInstance {
   setCenter(position: KakaoMapLatLng): void;
-  setLevel(level: number): void;
+  setLevel(level: number, options?: { animate?: boolean }): void;
+  getLevel(): number;
+  panBy?(dx: number, dy: number): void;
 }
 
 export interface KakaoMapMarker {
+  setMap(map: KakaoMapInstance | null): void;
+}
+
+export interface KakaoMapCustomOverlay {
   setMap(map: KakaoMapInstance | null): void;
 }
 
@@ -28,6 +34,12 @@ export interface KakaoMapsApi {
     position: KakaoMapLatLng;
     title?: string;
   }) => KakaoMapMarker;
+  CustomOverlay?: new (options: {
+    map: KakaoMapInstance;
+    position: KakaoMapLatLng;
+    content: HTMLElement | string;
+    yAnchor?: number;
+  }) => KakaoMapCustomOverlay;
   load(callback: () => void): void;
 }
 

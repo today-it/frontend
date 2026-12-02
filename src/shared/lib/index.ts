@@ -1,5 +1,6 @@
 export { cn } from './cn';
 export type {
+  KakaoMapCustomOverlay,
   KakaoMapInstance,
   KakaoMapLatLng,
   KakaoMapMarker,
