@@ -76,6 +76,10 @@ export function KakaoMap({
  *
  * `status`가 `'ready'`이면 아무것도 렌더링하지 않습니다.
  * `'error'` 상태에서 `onRetry`가 전달되면 다시 시도 버튼을 표시해 콜백을 호출합니다.
+ *
+ * @param props 지도 상태와 재시도 콜백을 포함한 props 객체
+ * @param props.status 현재 지도 로딩 상태
+ * @param props.onRetry 오류 상태에서 다시 시도 버튼 클릭 시 호출되는 콜백
  */
 export function KakaoMapStatus({ status, onRetry }: KakaoMapStatusProps) {
   if (status === 'ready') return null;
