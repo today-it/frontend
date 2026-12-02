@@ -1,0 +1,257 @@
+'use client';
+
+import Link from 'next/link';
+import { useEffect, useMemo, useState } from 'react';
+
+import { TopHeader } from '@/app/_components/top-header';
+import { ButtonLink, KakaoMap, type KakaoMapPlaceMarker } from '@/shared/ui';
+
+import type { PlaceDetail } from '../_model/place-detail';
+import { getPlaceMapHref, type PlaceMapRouteState, type PlaceMapScreen } from '../_model/place-map';
+
+interface PlaceMapViewProps {
+  place: PlaceDetail;
+  screen: PlaceMapScreen;
+  routeState: PlaceMapRouteState;
+}
+
+type OriginStatus = 'loading' | 'ready' | 'unavailable';
+type OriginSource = 'selected' | 'current' | null;
+
+/**
+ * 장소 지도 화면과 길찾기 진입 화면을 렌더링하는 PlaceMapView 컴포넌트입니다.
+ *
+ * `screen` 값에 따라 장소 정보 패널 또는 길찾기 패널을 지도 위에 표시하며, 길찾기 화면에서 출발지가 전달되지 않은 경우 브라우저 위치 정보로 현재 위치를 조회합니다.
+ */
+export function PlaceMapView({ place, screen, routeState }: PlaceMapViewProps) {
+  const isDirections = screen === 'directions';
+  const [origin, setOrigin] = useState(routeState.origin);
+  const [originStatus, setOriginStatus] = useState<OriginStatus>(
+    routeState.origin ? 'ready' : 'loading',
+  );
+  const [originSource, setOriginSource] = useState<OriginSource>(
+    routeState.origin ? 'selected' : null,
+  );
+  const markers = useMemo<KakaoMapPlaceMarker[]>(() => {
+    const placeMarker = {
+      id: place.id,
+      title: place.name,
+      ...routeState.destination,
+    };
+
+    return origin ? [{ id: 'origin', title: '출발지', ...origin }, placeMarker] : [placeMarker];
+  }, [origin, place.id, place.name, routeState.destination]);
+
+  useEffect(() => {
+    if (!isDirections || routeState.origin) return;
+    let active = true;
+
+    const requestId = window.setTimeout(() => {
+      if (!navigator.geolocation) {
+        if (active) setOriginStatus('unavailable');
+        return;
+      }
+
+      navigator.geolocation.getCurrentPosition(
+        ({ coords }) => {
+          if (!active) return;
+          setOrigin({ latitude: coords.latitude, longitude: coords.longitude });
+          setOriginStatus('ready');
+          setOriginSource('current');
+        },
+        () => {
+          if (!active) return;
+          setOrigin(null);
+          setOriginStatus('unavailable');
+          setOriginSource(null);
+        },
+        { enableHighAccuracy: false, maximumAge: 0, timeout: 10_000 },
+      );
+    }, 0);
+
+    return () => {
+      active = false;
+      window.clearTimeout(requestId);
+    };
+  }, [isDirections, routeState.origin]);
+
+  return (
+    <>
+      <TopHeader showSearchArea={false} />
+      <main className="relative h-[calc(100dvh-var(--spacing-header-height))] min-h-[360px] w-full">
+        <KakaoMap
+          center={routeState.destination}
+          className="h-full !min-h-0 w-full rounded-none"
+          label={isDirections ? `${place.name} 길찾기 지도` : `${place.name} 지도`}
+          markers={markers}
+        />
+        <aside
+          aria-label={isDirections ? '길찾기 정보' : '장소 정보'}
+          className="absolute inset-x-16 top-16 z-10 rounded-2xl border border-border-default bg-surface-default p-24 shadow-lg sm:inset-x-auto sm:left-24 sm:w-[440px]"
+        >
+          {isDirections ? (
+            <DirectionsPanel
+              originSource={originSource}
+              originStatus={originStatus}
+              place={place}
+              routeState={routeState}
+            />
+          ) : (
+            <PlacePanel place={place} routeState={routeState} />
+          )}
+        </aside>
+      </main>
+    </>
+  );
+}
+
+/**
+ * 장소 지도 화면에서 장소 이름 / 주소와 상세 이동 / 길찾기 링크를 표시하는 내부 컴포넌트입니다.
+ *
+ * `routeState.destination` 좌표를 기준으로 길찾기 화면 이동 경로를 생성합니다.
+ */
+function PlacePanel({ place, routeState }: { place: PlaceDetail; routeState: PlaceMapRouteState }) {
+  return (
+    <div className="flex flex-col gap-24">
+      <div className="flex flex-col gap-8">
+        <h1 className="text-heading-h3 text-text-primary">{place.name}</h1>
+        <p className="text-body-b2 text-text-secondary">{place.address}</p>
+      </div>
+      <Link
+        className="w-fit text-body-b3 text-text-brand underline underline-offset-4"
+        href={`/places/${encodeURIComponent(place.id)}`}
+      >
+        장소 상세 보기
+      </Link>
+      <ButtonLink
+        className="w-full bg-surface-cta hover:bg-state-cta-hover active:bg-state-cta-pressed"
+        href={getPlaceMapHref(place.id, routeState.destination, 'directions')}
+        icon="navigation"
+      >
+        길찾기
+      </ButtonLink>
+    </div>
+  );
+}
+
+/**
+ * 길찾기 화면에서 출발지 / 도착지 정보와 이동수단 / 출발지 지정 옵션을 표시하는 내부 컴포넌트입니다.
+ *
+ * 출발지 지정 버튼은 현재 비활성 상태로 표시하며, 선택된 이동수단은 `routeState.transport` 값으로 강조합니다.
+ */
+function DirectionsPanel({
+  originSource,
+  originStatus,
+  place,
+  routeState,
+}: {
+  originSource: OriginSource;
+  originStatus: OriginStatus;
+  place: PlaceDetail;
+  routeState: PlaceMapRouteState;
+}) {
+  return (
+    <div className="flex flex-col gap-24">
+      <Link
+        className="w-fit text-body-b3 text-text-brand underline underline-offset-4"
+        href={`/places/${encodeURIComponent(place.id)}`}
+      >
+        ‹ 장소 상세 보기
+      </Link>
+      <div className="flex flex-col gap-16">
+        <RouteLocation label="출발" value={getOriginLabel(originSource, originStatus)} />
+        <RouteLocation label="도착" value={place.name} description={place.address} />
+      </div>
+      <div aria-label="이동수단" className="flex flex-wrap gap-8" role="group">
+        <TransportChip selected={routeState.transport === 'walking'}>도보</TransportChip>
+        <TransportChip selected={routeState.transport === 'transit'}>대중교통</TransportChip>
+        <TransportChip selected={routeState.transport === 'driving'}>자동차</TransportChip>
+      </div>
+      <div aria-label="출발지 지정 방법" className="flex flex-wrap gap-8" role="group">
+        <DisabledActionChip>주소 검색</DisabledActionChip>
+        <DisabledActionChip>지도에서 선택</DisabledActionChip>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * 출발지 출처와 조회 상태에 따라 화면에 표시할 출발지 문구를 반환한다.
+ *
+ * 현재 위치나 선택한 위치가 있으면 해당 문구를 우선 반환하고, 조회 중이면 대기 문구, 사용할 수 없으면 미지정 문구를 반환한다.
+ */
+function getOriginLabel(source: OriginSource, status: OriginStatus) {
+  if (source === 'current') return '현재 위치';
+  if (source === 'selected') return '선택한 위치';
+  if (status === 'loading') return '현재 위치 확인 중';
+  return '출발지 미지정';
+}
+
+/**
+ * 길찾기 패널에서 출발지 또는 도착지 한 줄 정보를 표시하는 내부 컴포넌트입니다.
+ *
+ * `label`이 `출발`일 때 상태 변경을 보조기기에 알리기 위해 `aria-live="polite"`를 적용합니다.
+ */
+function RouteLocation({
+  label,
+  value,
+  description,
+}: {
+  label: string;
+  value: string;
+  description?: string;
+}) {
+  return (
+    <div className="flex min-w-0 items-start gap-12">
+      <span className="inline-flex h-28 shrink-0 items-center rounded-full bg-surface-subtle px-10 text-caption-c1 text-text-secondary">
+        {label}
+      </span>
+      <div className="flex min-w-0 flex-col gap-4">
+        <p
+          aria-live={label === '출발' ? 'polite' : undefined}
+          className="text-body-b2 text-text-primary"
+        >
+          {value}
+        </p>
+        {description ? <p className="text-body-b3 text-text-secondary">{description}</p> : null}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * 길찾기 패널에서 이동수단 항목을 표시하는 내부 컴포넌트입니다.
+ *
+ * `selected`가 `true`이면 반전 배경 스타일과 `aria-current="true"` 속성을 적용합니다.
+ */
+function TransportChip({ children, selected }: { children: string; selected: boolean }) {
+  return (
+    <span
+      aria-current={selected ? 'true' : undefined}
+      className={
+        selected
+          ? 'inline-flex h-36 items-center rounded-full bg-surface-inverse px-16 text-caption-c1 text-text-inverse'
+          : 'inline-flex h-36 items-center rounded-full border border-border-default bg-surface-default px-16 text-caption-c1 text-text-primary'
+      }
+    >
+      {children}
+    </span>
+  );
+}
+
+/**
+ * 길찾기 패널에서 비활성화된 출발지 지정 액션 칩을 표시하는 내부 컴포넌트입니다.
+ *
+ * `disabled` 속성이 고정된 버튼으로 렌더링합니다.
+ */
+function DisabledActionChip({ children }: { children: string }) {
+  return (
+    <button
+      className="inline-flex h-36 cursor-not-allowed items-center rounded-full border border-border-disabled bg-surface-default px-16 text-caption-c1 text-text-disabled"
+      disabled
+      type="button"
+    >
+      {children}
+    </button>
+  );
+}
