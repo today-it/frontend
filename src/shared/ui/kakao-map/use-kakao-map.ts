@@ -23,6 +23,7 @@ interface UseKakaoMapOptions {
   level: number;
   markers: KakaoMapPlaceMarker[];
   panOffset?: { x: number; y: number };
+  onCenterChange?: (center: KakaoMapPosition) => void;
 }
 
 interface UseKakaoMapResult {
@@ -165,13 +166,14 @@ function createRouteMarkerOverlayContent(
  * 카카오 지도 SDK 로드와 지도 인스턴스 / 마커 / 확대 레벨 동기화 상태를 관리하는 훅이다.
  *
  * `NEXT_PUBLIC_KAKAO_MAPS_APP_KEY`가 없으면 `'missing-key'` 상태를 유지한다.
- * 지도가 준비되면 `center` / `level` / `markers` 변경에 맞춰 중심 좌표 / 확대 레벨 / 마커를 갱신하고 `zoom_changed` 이벤트를 구독하며, 언마운트 또는 재시도 시 이벤트 리스너 / 마커 / 컨테이너 DOM을 정리한다.
+ * 지도가 준비되면 `center` / `level` / `markers` 변경에 맞춰 중심 좌표 / 확대 레벨 / 마커를 갱신하고 `zoom_changed` / `dragend` 이벤트를 구독하며, 언마운트 또는 재시도 시 이벤트 리스너 / 마커 / 컨테이너 DOM을 정리한다.
  *
  * @param options 지도 초기화 및 동기화 옵션 객체
  * @param options.center 지도 중심 좌표
  * @param options.level 카카오 지도 확대 레벨
  * @param options.markers 지도에 표시할 장소 마커 목록
  * @param options.panOffset 데스크톱에서 지도 중심을 픽셀 단위로 이동할 오프셋
+ * @param options.onCenterChange 사용자가 지도를 드래그한 뒤 변경된 중심 좌표를 전달하는 콜백
  * @returns 지도 컨테이너 ref / 현재 로딩 상태 / 재시도 / 확대 및 축소 제어 함수와 가능 여부를 포함한 객체
  */
 export function useKakaoMap({
@@ -179,12 +181,14 @@ export function useKakaoMap({
   level,
   markers,
   panOffset,
+  onCenterChange,
 }: UseKakaoMapOptions): UseKakaoMapResult {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<KakaoMapInstance | null>(null);
   const mapsRef = useRef<KakaoMapsApi | null>(null);
   const mapMarkersRef = useRef<Array<KakaoMapMarker | KakaoMapCustomOverlay>>([]);
   const configRef = useRef({ center, level, markers });
+  const onCenterChangeRef = useRef(onCenterChange);
   const [attempt, setAttempt] = useState(0);
   const [zoomLevel, setZoomLevel] = useState(level);
   const [status, setStatus] = useState<KakaoMapStatus>(
@@ -194,6 +198,10 @@ export function useKakaoMap({
   useEffect(() => {
     configRef.current = { center, level, markers };
   }, [center, level, markers]);
+
+  useEffect(() => {
+    onCenterChangeRef.current = onCenterChange;
+  }, [onCenterChange]);
 
   useEffect(() => {
     let isActive = true;
@@ -219,8 +227,18 @@ export function useKakaoMap({
         setZoomLevel(map.getLevel());
         const syncZoomLevel = () => setZoomLevel(map.getLevel());
         maps.event?.addListener(map, 'zoom_changed', syncZoomLevel);
-        cleanupZoomListener = () =>
+        const syncCenter = () => {
+          const mapCenter = map.getCenter?.();
+          const latitude = mapCenter?.getLat?.() ?? mapCenter?.latitude;
+          const longitude = mapCenter?.getLng?.() ?? mapCenter?.longitude;
+          if (latitude === undefined || longitude === undefined) return;
+          onCenterChangeRef.current?.({ latitude, longitude });
+        };
+        maps.event?.addListener(map, 'dragend', syncCenter);
+        cleanupZoomListener = () => {
           maps.event?.removeListener?.(map, 'zoom_changed', syncZoomLevel);
+          maps.event?.removeListener?.(map, 'dragend', syncCenter);
+        };
         setStatus('ready');
       })
       .catch(() => {

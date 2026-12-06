@@ -24,6 +24,8 @@ export interface KakaoMapProps {
   showZoomControls?: boolean;
   /** 데스크톱에서 지도 중심을 픽셀 단위로 이동할 오프셋 */
   panOffset?: { x: number; y: number };
+  /** 사용자가 지도를 드래그한 뒤 변경된 중심 좌표를 전달하는 콜백 */
+  onCenterChange?: (center: KakaoMapPosition) => void;
 }
 
 export interface KakaoMapStatusProps {
@@ -54,12 +56,14 @@ export function KakaoMap({
   label = '장소 지도',
   showZoomControls = false,
   panOffset,
+  onCenterChange,
 }: KakaoMapProps) {
   const { containerRef, status, retry, zoomIn, zoomOut, canZoomIn, canZoomOut } = useKakaoMap({
     center,
     level,
     markers,
     panOffset,
+    onCenterChange,
   });
 
   const isReady = status === 'ready';

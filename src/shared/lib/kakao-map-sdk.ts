@@ -7,6 +7,7 @@ export interface KakaoMapInstance {
   setCenter(position: KakaoMapLatLng): void;
   setLevel(level: number, options?: { animate?: boolean }): void;
   getLevel(): number;
+  getCenter?(): KakaoMapLatLng;
   panBy?(dx: number, dy: number): void;
 }
 
@@ -21,6 +22,8 @@ export interface KakaoMapCustomOverlay {
 export interface KakaoMapLatLng {
   readonly latitude: number;
   readonly longitude: number;
+  getLat?(): number;
+  getLng?(): number;
 }
 
 export interface KakaoMapsApi {
@@ -41,10 +44,14 @@ export interface KakaoMapsApi {
     yAnchor?: number;
   }) => KakaoMapCustomOverlay;
   event?: {
-    addListener(target: KakaoMapInstance, eventName: 'zoom_changed', callback: () => void): void;
+    addListener(
+      target: KakaoMapInstance,
+      eventName: 'zoom_changed' | 'dragend',
+      callback: () => void,
+    ): void;
     removeListener?(
       target: KakaoMapInstance,
-      eventName: 'zoom_changed',
+      eventName: 'zoom_changed' | 'dragend',
       callback: () => void,
     ): void;
   };
