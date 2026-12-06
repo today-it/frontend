@@ -1,6 +1,14 @@
 export type { ApiRequestOptions } from './api-client';
 export { ApiError, apiRequest, isApiError } from './api-client';
 export {
+  type CourseDetailResponse,
+  courseDetailSchema,
+  getCourseDetail,
+  likeCourse,
+  scrapCourse,
+  unscrapCourse,
+} from './courses';
+export {
   type MemberProfileUpdate,
   type PreferredRegionCode,
   type PreferredTheme,
