@@ -20,7 +20,7 @@ export interface KakaoMapProps {
   className?: string;
   /** 지도 섹션의 접근성 이름 (기본값: `'장소 지도'`) */
   label?: string;
-  /** 우측 상단 확대/축소 컨트롤 표시 여부 (기본값: `false`) */
+  /** 지도 확대 / 축소 컨트롤 표시 여부 (기본값: `false`) */
   showZoomControls?: boolean;
   /** 데스크톱에서 지도 중심을 픽셀 단위로 이동할 오프셋 */
   panOffset?: { x: number; y: number };
@@ -55,7 +55,7 @@ export function KakaoMap({
   showZoomControls = false,
   panOffset,
 }: KakaoMapProps) {
-  const { containerRef, status, retry, zoomIn, zoomOut } = useKakaoMap({
+  const { containerRef, status, retry, zoomIn, zoomOut, canZoomIn, canZoomOut } = useKakaoMap({
     center,
     level,
     markers,
@@ -82,12 +82,13 @@ export function KakaoMap({
         showZoomControls ? (
           <div
             aria-label="지도 확대 및 축소"
-            className="absolute top-16 right-16 z-10 flex h-[97px] w-[48px] flex-col overflow-hidden rounded-xl border border-border-default bg-surface-default shadow-md sm:right-48"
+            className="absolute top-16 right-16 z-10 flex h-[97px] w-[48px] flex-col overflow-hidden rounded-xl bg-surface-default shadow-[0_8px_24px_rgba(0,0,0,0.16)] max-sm:top-auto max-sm:bottom-16 sm:right-[56px]"
             role="group"
           >
             <button
               aria-label="지도 확대"
-              className="flex w-full flex-1 items-center justify-center text-icon-default transition-colors hover:bg-surface-subtle active:bg-surface-placeholder"
+              className={`flex w-full flex-1 items-center justify-center transition-colors hover:bg-surface-subtle active:bg-surface-placeholder disabled:cursor-not-allowed disabled:hover:bg-surface-default ${canZoomIn ? 'text-icon-default' : 'text-icon-disabled'}`}
+              disabled={!canZoomIn}
               onClick={zoomIn}
               type="button"
             >
@@ -96,7 +97,8 @@ export function KakaoMap({
             <div aria-hidden="true" className="h-[1px] w-full shrink-0 bg-border-default" />
             <button
               aria-label="지도 축소"
-              className="flex w-full flex-1 items-center justify-center text-icon-default transition-colors hover:bg-surface-subtle active:bg-surface-placeholder"
+              className={`flex w-full flex-1 items-center justify-center transition-colors hover:bg-surface-subtle active:bg-surface-placeholder disabled:cursor-not-allowed disabled:hover:bg-surface-default ${canZoomOut ? 'text-icon-default' : 'text-icon-disabled'}`}
+              disabled={!canZoomOut}
               onClick={zoomOut}
               type="button"
             >
@@ -128,10 +130,6 @@ export function KakaoMap({
  *
  * `status`가 `'ready'`이면 아무것도 렌더링하지 않습니다.
  * `'error'` 상태에서 `onRetry`가 전달되면 다시 시도 버튼을 표시해 콜백을 호출합니다.
- *
- * @param props 지도 상태와 재시도 콜백을 포함한 props 객체
- * @param props.status 현재 지도 로딩 상태
- * @param props.onRetry 오류 상태에서 다시 시도 버튼 클릭 시 호출되는 콜백
  */
 export function KakaoMapStatus({ status, onRetry }: KakaoMapStatusProps) {
   if (status === 'ready') return null;
