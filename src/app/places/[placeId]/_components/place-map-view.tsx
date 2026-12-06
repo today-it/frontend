@@ -142,7 +142,7 @@ export function PlaceMapView({ place, screen, routeState: initialRouteState }: P
   const panOffset = useMemo(() => (isDirections ? undefined : { x: -240, y: 0 }), [isDirections]);
 
   return (
-    <div className="[--td-size-header-height:64px]">
+    <div className="[--spacing-header-height:64px] [--td-size-header-height:64px]">
       <TopHeader navigation="none" showSearchArea={false} />
       <main className="relative h-[calc(100dvh-var(--spacing-header-height))] min-h-[360px] w-full">
         <KakaoMap
