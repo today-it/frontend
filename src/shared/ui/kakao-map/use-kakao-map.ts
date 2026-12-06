@@ -14,8 +14,8 @@ export type KakaoMapStatus = 'loading' | 'ready' | 'missing-key' | 'error';
 export interface KakaoMapPlaceMarker extends KakaoMapPosition {
   id: string | number;
   title: string;
-  /** 마커 표시 형태 (`'pin'` 기본 핀, `'pill'` 장소명 라벨 오버레이) */
-  variant?: 'pin' | 'pill';
+  /** 마커 표시 형태 (`'pin'` 기본 핀, `'pill'` 장소명 라벨, `'origin'` 출발지, `'destination'` 도착지) */
+  variant?: 'pin' | 'pill' | 'origin' | 'destination';
 }
 
 interface UseKakaoMapOptions {
@@ -31,6 +31,8 @@ interface UseKakaoMapResult {
   retry: () => void;
   zoomIn: () => void;
   zoomOut: () => void;
+  canZoomIn: boolean;
+  canZoomOut: boolean;
 }
 
 /**
@@ -101,17 +103,76 @@ function createPlacePillOverlayContent(title: string): HTMLElement {
 }
 
 /**
- * 카카오 지도 SDK 로드와 지도 인스턴스 / 마커 동기화 상태를 관리하는 훅이다.
+ * 길찾기 출발지 / 도착지 라벨과 SVG 마커를 포함한 커스텀 오버레이 DOM 요소를 생성한다.
+ *
+ * @param variant 경로 마커 구분 (`'origin'` 또는 `'destination'`)
+ * @param title 오버레이 라벨에 표시할 위치 이름
+ * @returns 카카오 지도 `CustomOverlay`에 전달할 DOM 요소
+ */
+function createRouteMarkerOverlayContent(
+  variant: 'origin' | 'destination',
+  title: string,
+): HTMLElement {
+  const wrapper = document.createElement('div');
+  wrapper.className = 'flex flex-col items-center gap-4';
+  wrapper.style.width = 'max-content';
+
+  const label = document.createElement('div');
+  label.className =
+    'flex max-w-[228px] items-center gap-8 overflow-hidden rounded-full bg-surface-default px-14 py-8 text-caption-c2 leading-normal shadow-[0_8px_24px_rgba(0,0,0,0.16)]';
+
+  const role = document.createElement('span');
+  role.className =
+    variant === 'destination' ? 'shrink-0 text-text-brand' : 'shrink-0 text-text-muted';
+  role.textContent = variant === 'destination' ? '도착' : '출발';
+
+  const name = document.createElement('span');
+  name.className =
+    'max-w-[200px] overflow-hidden text-ellipsis whitespace-nowrap font-medium text-text-primary';
+  name.textContent = title;
+  label.append(role, name);
+  wrapper.append(label);
+
+  const marker = document.createElement('div');
+  if (variant === 'destination') {
+    marker.className = 'h-[48px] w-[40px] shrink-0';
+    const pin = document.createElement('img');
+    pin.alt = '';
+    pin.height = 48;
+    pin.src = '/images/map/destination-pin.svg';
+    pin.width = 40;
+    marker.append(pin);
+  } else {
+    marker.className = 'relative h-[24px] w-[24px] shrink-0';
+    const dot = document.createElement('img');
+    dot.alt = '';
+    dot.height = 72;
+    dot.src = '/images/map/origin-dot.svg';
+    dot.style.display = 'block';
+    dot.style.maxWidth = 'none';
+    dot.style.maxHeight = 'none';
+    dot.style.position = 'absolute';
+    dot.style.left = '-24px';
+    dot.style.top = '-16px';
+    dot.width = 72;
+    marker.append(dot);
+  }
+  wrapper.append(marker);
+  return wrapper;
+}
+
+/**
+ * 카카오 지도 SDK 로드와 지도 인스턴스 / 마커 / 확대 레벨 동기화 상태를 관리하는 훅이다.
  *
  * `NEXT_PUBLIC_KAKAO_MAPS_APP_KEY`가 없으면 `'missing-key'` 상태를 유지한다.
- * 지도가 준비되면 `center` / `level` / `markers` 변경에 맞춰 중심 좌표 / 확대 레벨 / 마커를 갱신하며, 언마운트 또는 재시도 시 마커와 컨테이너 DOM을 정리한다.
+ * 지도가 준비되면 `center` / `level` / `markers` 변경에 맞춰 중심 좌표 / 확대 레벨 / 마커를 갱신하고 `zoom_changed` 이벤트를 구독하며, 언마운트 또는 재시도 시 이벤트 리스너 / 마커 / 컨테이너 DOM을 정리한다.
  *
  * @param options 지도 초기화 및 동기화 옵션 객체
  * @param options.center 지도 중심 좌표
  * @param options.level 카카오 지도 확대 레벨
  * @param options.markers 지도에 표시할 장소 마커 목록
  * @param options.panOffset 데스크톱에서 지도 중심을 픽셀 단위로 이동할 오프셋
- * @returns 지도 컨테이너 ref / 현재 로딩 상태 / 로드 재시도 함수를 포함한 객체
+ * @returns 지도 컨테이너 ref / 현재 로딩 상태 / 재시도 / 확대 및 축소 제어 함수와 가능 여부를 포함한 객체
  */
 export function useKakaoMap({
   center,
@@ -125,6 +186,7 @@ export function useKakaoMap({
   const mapMarkersRef = useRef<Array<KakaoMapMarker | KakaoMapCustomOverlay>>([]);
   const configRef = useRef({ center, level, markers });
   const [attempt, setAttempt] = useState(0);
+  const [zoomLevel, setZoomLevel] = useState(level);
   const [status, setStatus] = useState<KakaoMapStatus>(
     process.env.NEXT_PUBLIC_KAKAO_MAPS_APP_KEY ? 'loading' : 'missing-key',
   );
@@ -137,6 +199,7 @@ export function useKakaoMap({
     let isActive = true;
     const appKey = process.env.NEXT_PUBLIC_KAKAO_MAPS_APP_KEY;
     const container = containerRef.current;
+    let cleanupZoomListener: (() => void) | undefined;
 
     if (!appKey || !container) return;
 
@@ -153,6 +216,11 @@ export function useKakaoMap({
           level: configRef.current.level,
         });
         mapRef.current = map;
+        setZoomLevel(map.getLevel());
+        const syncZoomLevel = () => setZoomLevel(map.getLevel());
+        maps.event?.addListener(map, 'zoom_changed', syncZoomLevel);
+        cleanupZoomListener = () =>
+          maps.event?.removeListener?.(map, 'zoom_changed', syncZoomLevel);
         setStatus('ready');
       })
       .catch(() => {
@@ -161,6 +229,7 @@ export function useKakaoMap({
 
     return () => {
       isActive = false;
+      cleanupZoomListener?.();
       mapMarkersRef.current.forEach((marker) => marker.setMap(null));
       mapMarkersRef.current = [];
       mapRef.current = null;
@@ -176,18 +245,27 @@ export function useKakaoMap({
 
     map.setCenter(new maps.LatLng(center.latitude, center.longitude));
     map.setLevel(level);
+    setZoomLevel(level);
     if (panOffset && (panOffset.x !== 0 || panOffset.y !== 0) && window.innerWidth >= 640) {
       map.panBy?.(panOffset.x, panOffset.y);
     }
     mapMarkersRef.current.forEach((marker) => marker.setMap(null));
     mapMarkersRef.current = markers.map((marker) => {
       const position = new maps.LatLng(marker.latitude, marker.longitude);
-      if (marker.variant === 'pill' && maps.CustomOverlay) {
+      if (
+        (marker.variant === 'pill' ||
+          marker.variant === 'origin' ||
+          marker.variant === 'destination') &&
+        maps.CustomOverlay
+      ) {
         return new maps.CustomOverlay({
           map,
           position,
-          content: createPlacePillOverlayContent(marker.title),
-          yAnchor: 1,
+          content:
+            marker.variant === 'pill'
+              ? createPlacePillOverlayContent(marker.title)
+              : createRouteMarkerOverlayContent(marker.variant, marker.title),
+          yAnchor: marker.variant === 'origin' ? 0.8 : 1,
         });
       }
 
@@ -212,14 +290,26 @@ export function useKakaoMap({
   const zoomIn = useCallback(() => {
     const map = mapRef.current;
     if (!map) return;
-    map.setLevel(Math.max(1, map.getLevel() - 1), { animate: true });
+    const nextLevel = Math.max(1, map.getLevel() - 1);
+    map.setLevel(nextLevel, { animate: true });
+    setZoomLevel(nextLevel);
   }, []);
 
   const zoomOut = useCallback(() => {
     const map = mapRef.current;
     if (!map) return;
-    map.setLevel(Math.min(14, map.getLevel() + 1), { animate: true });
+    const nextLevel = Math.min(14, map.getLevel() + 1);
+    map.setLevel(nextLevel, { animate: true });
+    setZoomLevel(nextLevel);
   }, []);
 
-  return { containerRef, status, retry, zoomIn, zoomOut };
+  return {
+    containerRef,
+    status,
+    retry,
+    zoomIn,
+    zoomOut,
+    canZoomIn: zoomLevel > 1,
+    canZoomOut: zoomLevel < 14,
+  };
 }

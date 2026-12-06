@@ -40,6 +40,14 @@ export interface KakaoMapsApi {
     content: HTMLElement | string;
     yAnchor?: number;
   }) => KakaoMapCustomOverlay;
+  event?: {
+    addListener(target: KakaoMapInstance, eventName: 'zoom_changed', callback: () => void): void;
+    removeListener?(
+      target: KakaoMapInstance,
+      eventName: 'zoom_changed',
+      callback: () => void,
+    ): void;
+  };
   load(callback: () => void): void;
 }
 

@@ -48,12 +48,10 @@ interface DirectionsPanelProps {
 }
 
 interface RouteLocationProps {
-  /** 출발 또는 도착 구분 배지 문구 */
+  /** 출발 또는 도착 구분 라벨 */
   label: string;
   /** 위치 이름 또는 상태 문구 */
   value: string;
-  /** 주소 등 보조 설명 문구 */
-  description?: string;
 }
 
 interface TransportChipProps {
@@ -101,12 +99,30 @@ export function PlaceMapView({ place, screen, routeState: initialRouteState }: P
     const placeMarker: KakaoMapPlaceMarker = {
       id: place.id,
       title: place.name,
-      variant: isDirections ? 'pin' : 'pill',
+      variant: isDirections ? 'destination' : 'pill',
       ...routeState.destination,
     };
 
-    return origin ? [{ id: 'origin', title: '출발지', ...origin }, placeMarker] : [placeMarker];
-  }, [isDirections, origin, place.id, place.name, routeState.destination]);
+    const originMarker = origin
+      ? {
+          id: 'origin',
+          title: routeState.originLabel ?? getOriginLabel(originSource, originStatus),
+          variant: 'origin' as const,
+          ...origin,
+        }
+      : null;
+
+    return originMarker ? [originMarker, placeMarker] : [placeMarker];
+  }, [
+    isDirections,
+    origin,
+    originSource,
+    originStatus,
+    place.id,
+    place.name,
+    routeState.destination,
+    routeState.originLabel,
+  ]);
 
   useEffect(() => {
     if (!isDirections || hasSelectedOrigin) return;
@@ -151,12 +167,14 @@ export function PlaceMapView({ place, screen, routeState: initialRouteState }: P
           label={isDirections ? `${place.name} 길찾기 지도` : `${place.name} 지도`}
           markers={markers}
           panOffset={panOffset}
-          showZoomControls={!isDirections}
+          showZoomControls
         />
         <aside
           aria-label={isDirections ? '길찾기 정보' : '장소 정보'}
-          className={`absolute inset-x-16 top-16 z-10 max-h-[calc(100%-32px)] overflow-y-auto rounded-2xl bg-surface-default p-24 shadow-lg sm:inset-x-auto sm:left-48 sm:w-[440px] ${
-            isDirections ? 'border border-border-default' : 'ring-1 ring-border-default ring-inset'
+          className={`absolute inset-x-16 top-16 z-10 max-h-[calc(100%-32px)] overflow-y-auto rounded-2xl bg-surface-default p-24 sm:inset-x-auto sm:left-48 sm:w-[440px] ${
+            isDirections
+              ? 'border border-border-default shadow-[0_8px_12px_rgba(0,0,0,0.16)]'
+              : 'shadow-lg ring-1 ring-border-default ring-inset'
           }`}
         >
           {isDirections ? (
@@ -209,9 +227,9 @@ function PlacePanel({ place, routeState }: PlacePanelProps) {
 }
 
 /**
- * 길찾기 화면에서 출발지 / 도착지 정보와 이동수단 / 출발지 지정 옵션을 표시하는 내부 컴포넌트입니다.
+ * 길찾기 화면에서 출발지 / 도착지, 출발지 지정 방법, 이동수단을 표시하는 내부 컴포넌트입니다.
  *
- * 주소 검색에서 선택한 출발지를 URL에 반영하며, 선택된 이동수단은 `routeState.transport` 값으로 강조합니다.
+ * 주소 검색 버튼을 누르면 `OriginAddressSearch`를 열어 출발지를 검색하며, 주소를 선택하면 URL에 반영하고 선택 / 취소 시 주소 검색 버튼으로 포커스를 되돌립니다.
  */
 function DirectionsPanel({ originSource, originStatus, place, routeState }: DirectionsPanelProps) {
   const [searching, setSearching] = useState(false);
@@ -231,12 +249,13 @@ function DirectionsPanel({ originSource, originStatus, place, routeState }: Dire
   return (
     <div className="flex flex-col gap-24">
       <Link
-        className="w-fit text-body-b3 text-text-brand underline underline-offset-4"
+        className="inline-flex w-fit items-center gap-8 text-caption-c1 text-text-secondary hover:underline"
         href={`/places/${encodeURIComponent(place.id)}`}
       >
-        ‹ 장소 상세 보기
+        <Icon name="chevron-left" size={24} tone="inherit" />
+        <span>장소 상세 보기</span>
       </Link>
-      <div className="flex flex-col gap-16">
+      <div className="flex flex-col gap-8">
         {searching ? (
           <OriginAddressSearch
             placeId={place.id}
@@ -256,17 +275,12 @@ function DirectionsPanel({ originSource, originStatus, place, routeState }: Dire
             value={routeState.originLabel ?? getOriginLabel(originSource, originStatus)}
           />
         )}
-        <RouteLocation label="도착" value={place.name} description={place.address} />
-      </div>
-      <div aria-label="이동수단" className="flex flex-wrap gap-8" role="group">
-        <TransportChip selected={routeState.transport === 'walking'}>도보</TransportChip>
-        <TransportChip selected={routeState.transport === 'transit'}>대중교통</TransportChip>
-        <TransportChip selected={routeState.transport === 'driving'}>자동차</TransportChip>
+        <RouteLocation label="도착" value={place.name} />
       </div>
       <div aria-label="출발지 지정 방법" className="flex flex-wrap gap-8" role="group">
         <button
           aria-expanded={searching}
-          className="inline-flex h-36 items-center rounded-full border border-border-default bg-surface-default px-20 text-caption-c1 text-text-primary outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
+          className="inline-flex h-36 items-center rounded-full border border-border-default bg-surface-default px-20 text-caption-c2 font-medium text-text-primary outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
           onClick={() => setSearching(true)}
           ref={searchButton}
           type="button"
@@ -274,6 +288,14 @@ function DirectionsPanel({ originSource, originStatus, place, routeState }: Dire
           주소 검색
         </button>
         <DisabledActionChip>지도에서 선택</DisabledActionChip>
+      </div>
+      <div className="flex flex-col gap-16 pt-8">
+        <p className="text-caption-c2 text-text-muted">이동수단</p>
+        <div aria-label="이동수단" className="flex flex-wrap gap-8" role="group">
+          <TransportChip selected={routeState.transport === 'walking'}>도보</TransportChip>
+          <TransportChip selected={routeState.transport === 'transit'}>대중교통</TransportChip>
+          <TransportChip selected={routeState.transport === 'driving'}>자동차</TransportChip>
+        </div>
       </div>
     </div>
   );
@@ -296,25 +318,24 @@ function getOriginLabel(source: OriginSource, status: OriginStatus) {
 }
 
 /**
- * 길찾기 패널에서 출발지 또는 도착지 한 줄 정보를 표시하는 내부 컴포넌트입니다.
+ * 길찾기 패널에서 출발지 또는 도착지 박스 필드를 표시하는 내부 컴포넌트입니다.
  *
- * `label`이 `출발`일 때 상태 변경을 보조기기에 알리기 위해 `aria-live="polite"`를 적용합니다.
+ * `label`이 `출발`일 때 상태 변경을 보조기기에 알리기 위해 `aria-live="polite"`를 적용하고, `도착`일 때 보조 배경(`bg-surface-subtle`)을 적용합니다.
  */
-function RouteLocation({ label, value, description }: RouteLocationProps) {
+function RouteLocation({ label, value }: RouteLocationProps) {
   return (
-    <div className="flex min-w-0 items-start gap-12">
-      <span className="inline-flex h-28 shrink-0 items-center rounded-full bg-surface-subtle px-10 text-caption-c1 text-text-secondary">
-        {label}
-      </span>
-      <div className="flex min-w-0 flex-col gap-4">
-        <p
-          aria-live={label === '출발' ? 'polite' : undefined}
-          className="text-body-b2 break-words text-text-primary"
-        >
-          {value}
-        </p>
-        {description ? <p className="text-body-b3 text-text-secondary">{description}</p> : null}
-      </div>
+    <div
+      className={`flex min-w-0 flex-col gap-4 rounded-xl border border-border-default px-16 py-12 ${
+        label === '도착' ? 'bg-surface-subtle' : 'bg-surface-default'
+      }`}
+    >
+      <span className="text-caption-c2 font-medium text-text-tertiary">{label}</span>
+      <p
+        aria-live={label === '출발' ? 'polite' : undefined}
+        className="text-body-b2 leading-[24px] break-words text-text-primary"
+      >
+        {value}
+      </p>
     </div>
   );
 }
@@ -330,8 +351,8 @@ function TransportChip({ children, selected }: TransportChipProps) {
       aria-current={selected ? 'true' : undefined}
       className={
         selected
-          ? 'inline-flex h-36 items-center rounded-full bg-surface-inverse px-16 text-caption-c1 text-text-inverse'
-          : 'inline-flex h-36 items-center rounded-full border border-border-default bg-surface-default px-16 text-caption-c1 text-text-primary'
+          ? 'inline-flex h-36 items-center rounded-full bg-surface-inverse px-20 text-caption-c2 font-medium text-text-inverse'
+          : 'inline-flex h-36 items-center rounded-full border border-border-default bg-surface-default px-20 text-caption-c2 font-medium text-text-primary'
       }
     >
       {children}
@@ -347,7 +368,7 @@ function TransportChip({ children, selected }: TransportChipProps) {
 function DisabledActionChip({ children }: DisabledActionChipProps) {
   return (
     <button
-      className="inline-flex h-36 cursor-not-allowed items-center rounded-full border border-border-disabled bg-surface-default px-16 text-caption-c1 text-text-disabled"
+      className="inline-flex h-36 cursor-not-allowed items-center rounded-full border border-border-default bg-surface-default px-20 text-caption-c2 font-medium text-text-primary"
       disabled
       type="button"
     >
