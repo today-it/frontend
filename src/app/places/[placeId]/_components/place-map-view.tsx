@@ -1,11 +1,12 @@
 'use client';
 
+import Image from 'next/image';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { TopHeader } from '@/app/_components/top-header';
-import { ButtonLink, Icon, KakaoMap, type KakaoMapPlaceMarker } from '@/shared/ui';
+import { Button, ButtonLink, Icon, KakaoMap, type KakaoMapPlaceMarker } from '@/shared/ui';
 
 import type { PlaceDetail } from '../_model/place-detail';
 import {
@@ -45,6 +46,8 @@ interface DirectionsPanelProps {
   place: PlaceDetail;
   /** 출발지 / 도착지 / 이동수단을 담은 현재 경로 상태 */
   routeState: PlaceMapRouteState;
+  /** 지도에서 출발지를 선택할 때 호출되는 콜백 */
+  onMapPick: () => void;
 }
 
 interface RouteLocationProps {
@@ -61,15 +64,18 @@ interface TransportChipProps {
   selected: boolean;
 }
 
-interface DisabledActionChipProps {
-  /** 비활성화 버튼에 표시할 문구 */
-  children: string;
+interface MapPickPanelProps {
+  /** 선택 모드를 취소하고 길찾기 패널로 돌아갈 때 호출되는 콜백 */
+  onBack: () => void;
+  /** 지도 중앙 좌표를 출발지로 확정할 때 호출되는 콜백 */
+  onConfirm: () => void;
 }
 
 /**
  * 장소 지도 화면과 길찾기 진입 화면을 렌더링하는 PlaceMapView 컴포넌트입니다.
  *
  * `screen` 값에 따라 장소 정보 패널 또는 길찾기 패널을 지도 위에 표시하며, 길찾기 화면에서 출발지가 전달되지 않은 경우 브라우저 위치 정보로 현재 위치를 조회합니다.
+ * 지도 선택 모드로 전환하면 지도 중앙 좌표를 출발지로 확정해 URL에 반영합니다.
  */
 export function PlaceMapView({ place, screen, routeState: initialRouteState }: PlaceMapViewProps) {
   const searchParams = useSearchParams();
@@ -87,6 +93,9 @@ export function PlaceMapView({ place, screen, routeState: initialRouteState }: P
   const isDirections = screen === 'directions';
   const [currentOrigin, setCurrentOrigin] = useState<PlaceMapRouteState['origin']>(null);
   const [currentStatus, setCurrentStatus] = useState<OriginStatus>('loading');
+  const [isPickingOrigin, setIsPickingOrigin] = useState(false);
+  const [mapCenter, setMapCenter] = useState(routeState.destination);
+  const [pickCenter, setPickCenter] = useState(routeState.destination);
   const hasSelectedOrigin = routeState.origin !== null;
   const origin = routeState.origin ?? currentOrigin;
   const originStatus = hasSelectedOrigin ? 'ready' : currentStatus;
@@ -96,6 +105,8 @@ export function PlaceMapView({ place, screen, routeState: initialRouteState }: P
       ? 'current'
       : null;
   const markers = useMemo<KakaoMapPlaceMarker[]>(() => {
+    if (isPickingOrigin) return [];
+
     const placeMarker: KakaoMapPlaceMarker = {
       id: place.id,
       title: place.name,
@@ -115,6 +126,7 @@ export function PlaceMapView({ place, screen, routeState: initialRouteState }: P
     return originMarker ? [originMarker, placeMarker] : [placeMarker];
   }, [
     isDirections,
+    isPickingOrigin,
     origin,
     originSource,
     originStatus,
@@ -155,6 +167,29 @@ export function PlaceMapView({ place, screen, routeState: initialRouteState }: P
     };
   }, [isDirections, hasSelectedOrigin]);
 
+  function startMapPick() {
+    setPickCenter(mapCenter);
+    setIsPickingOrigin(true);
+  }
+
+  function confirmMapPick() {
+    window.history.pushState(
+      null,
+      '',
+      getSelectedOriginHref(place.id, routeState, {
+        ...pickCenter,
+        label: '지도에서 선택한 위치',
+      }),
+    );
+    setMapCenter(pickCenter);
+    setIsPickingOrigin(false);
+  }
+
+  function handleMapCenterChange(center: PlaceMapRouteState['destination']) {
+    setMapCenter(center);
+    if (isPickingOrigin) setPickCenter(center);
+  }
+
   const panOffset = useMemo(() => (isDirections ? undefined : { x: -240, y: 0 }), [isDirections]);
 
   return (
@@ -162,13 +197,35 @@ export function PlaceMapView({ place, screen, routeState: initialRouteState }: P
       <TopHeader navigation="none" showSearchArea={false} />
       <main className="relative h-[calc(100dvh-var(--spacing-header-height))] min-h-[360px] w-full">
         <KakaoMap
-          center={routeState.destination}
+          center={isPickingOrigin ? pickCenter : mapCenter}
           className="h-full !min-h-0 w-full rounded-none"
-          label={isDirections ? `${place.name} 길찾기 지도` : `${place.name} 지도`}
+          label={
+            isPickingOrigin
+              ? '출발지 지도 선택'
+              : isDirections
+                ? `${place.name} 길찾기 지도`
+                : `${place.name} 지도`
+          }
           markers={markers}
+          onCenterChange={handleMapCenterChange}
           panOffset={panOffset}
           showZoomControls
         />
+        {isPickingOrigin ? (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 left-1/2 z-[5] h-24 w-24 -translate-x-1/2 -translate-y-1/2"
+          >
+            <Image
+              alt=""
+              className="absolute top-[-16px] left-[-24px] h-[72px] w-[72px] max-w-none"
+              height={72}
+              src="/images/map/origin-dot.svg"
+              unoptimized
+              width={72}
+            />
+          </div>
+        ) : null}
         <aside
           aria-label={isDirections ? '길찾기 정보' : '장소 정보'}
           className={`absolute inset-x-16 top-16 z-10 max-h-[calc(100%-32px)] overflow-y-auto rounded-2xl bg-surface-default p-24 sm:inset-x-auto sm:left-48 sm:w-[440px] ${
@@ -177,10 +234,13 @@ export function PlaceMapView({ place, screen, routeState: initialRouteState }: P
               : 'shadow-lg ring-1 ring-border-default ring-inset'
           }`}
         >
-          {isDirections ? (
+          {isDirections && isPickingOrigin ? (
+            <MapPickPanel onBack={() => setIsPickingOrigin(false)} onConfirm={confirmMapPick} />
+          ) : isDirections ? (
             <DirectionsPanel
               originSource={originSource}
               originStatus={originStatus}
+              onMapPick={startMapPick}
               place={place}
               routeState={routeState}
             />
@@ -231,7 +291,13 @@ function PlacePanel({ place, routeState }: PlacePanelProps) {
  *
  * 주소 검색 버튼을 누르면 `OriginAddressSearch`를 열어 출발지를 검색하며, 주소를 선택하면 URL에 반영하고 선택 / 취소 시 주소 검색 버튼으로 포커스를 되돌립니다.
  */
-function DirectionsPanel({ originSource, originStatus, place, routeState }: DirectionsPanelProps) {
+function DirectionsPanel({
+  originSource,
+  originStatus,
+  onMapPick,
+  place,
+  routeState,
+}: DirectionsPanelProps) {
   const [searching, setSearching] = useState(false);
   const searchButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -287,7 +353,13 @@ function DirectionsPanel({ originSource, originStatus, place, routeState }: Dire
         >
           주소 검색
         </button>
-        <DisabledActionChip>지도에서 선택</DisabledActionChip>
+        <button
+          className="inline-flex h-36 items-center rounded-full border border-border-default bg-surface-default px-20 text-caption-c2 font-medium text-text-primary outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
+          onClick={onMapPick}
+          type="button"
+        >
+          지도에서 선택
+        </button>
       </div>
       <div className="flex flex-col gap-16 pt-8">
         <p className="text-caption-c2 text-text-muted">이동수단</p>
@@ -297,6 +369,28 @@ function DirectionsPanel({ originSource, originStatus, place, routeState }: Dire
           <TransportChip selected={routeState.transport === 'driving'}>자동차</TransportChip>
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * 지도에서 출발지를 선택할 때 안내 문구와 취소 / 확정 버튼을 표시하는 내부 컴포넌트입니다.
+ */
+function MapPickPanel({ onBack, onConfirm }: MapPickPanelProps) {
+  return (
+    <div className="flex flex-col gap-24">
+      <button
+        aria-label="지도에서 선택 취소"
+        className="inline-flex size-24 items-center justify-center text-text-secondary outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
+        onClick={onBack}
+        type="button"
+      >
+        <Icon name="chevron-left" size={24} tone="inherit" />
+      </button>
+      <p className="text-body-b2 text-text-secondary">지도를 움직여 출발 위치를 맞춰 주세요.</p>
+      <Button className="w-full" onClick={onConfirm} variant="cta">
+        이 위치를 출발지로
+      </Button>
     </div>
   );
 }
@@ -357,22 +451,5 @@ function TransportChip({ children, selected }: TransportChipProps) {
     >
       {children}
     </span>
-  );
-}
-
-/**
- * 길찾기 패널에서 비활성화된 출발지 지정 액션 칩을 표시하는 내부 컴포넌트입니다.
- *
- * `disabled` 속성이 고정된 버튼으로 렌더링합니다.
- */
-function DisabledActionChip({ children }: DisabledActionChipProps) {
-  return (
-    <button
-      className="inline-flex h-36 cursor-not-allowed items-center rounded-full border border-border-default bg-surface-default px-20 text-caption-c2 font-medium text-text-primary"
-      disabled
-      type="button"
-    >
-      {children}
-    </button>
   );
 }
