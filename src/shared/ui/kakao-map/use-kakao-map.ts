@@ -4,6 +4,7 @@ import {
   type KakaoMapCustomOverlay,
   type KakaoMapInstance,
   type KakaoMapMarker,
+  type KakaoMapPolyline,
   type KakaoMapPosition,
   type KakaoMapsApi,
   loadKakaoMapsSdk,
@@ -22,6 +23,7 @@ interface UseKakaoMapOptions {
   center: KakaoMapPosition;
   level: number;
   markers: KakaoMapPlaceMarker[];
+  routePath?: KakaoMapPosition[];
   panOffset?: { x: number; y: number };
   onCenterChange?: (center: KakaoMapPosition) => void;
 }
@@ -163,15 +165,17 @@ function createRouteMarkerOverlayContent(
 }
 
 /**
- * 카카오 지도 SDK 로드와 지도 인스턴스 / 마커 / 확대 레벨 동기화 상태를 관리하는 훅이다.
+ * 카카오 지도 SDK 로드와 지도 인스턴스 / 마커 / 경로선 / 확대 레벨 동기화 상태를 관리하는 훅이다.
  *
  * `NEXT_PUBLIC_KAKAO_MAPS_APP_KEY`가 없으면 `'missing-key'` 상태를 유지한다.
- * 지도가 준비되면 `center` / `level` / `markers` 변경에 맞춰 중심 좌표 / 확대 레벨 / 마커를 갱신하고 `zoom_changed` / `dragend` 이벤트를 구독하며, 언마운트 또는 재시도 시 이벤트 리스너 / 마커 / 컨테이너 DOM을 정리한다.
+ * 지도가 준비되면 `center` / `level` / `markers` / `routePath` 변경에 맞춰 중심 좌표 / 확대 레벨 / 마커 / 경로선을 갱신하고 `zoom_changed` / `dragend` 이벤트를 구독하며, 2개 이상의 `routePath`가 새로 전달되면 경로와 마커가 보이도록 지도 범위를 한 번 맞춘다.
+ * 언마운트 또는 재시도 시 이벤트 리스너 / 마커 / 경로선 / 컨테이너 DOM을 정리한다.
  *
  * @param options 지도 초기화 및 동기화 옵션 객체
  * @param options.center 지도 중심 좌표
  * @param options.level 카카오 지도 확대 레벨
  * @param options.markers 지도에 표시할 장소 마커 목록
+ * @param options.routePath 지도에 표시할 경로 좌표 목록 (2개 이상일 때 경로선 표시)
  * @param options.panOffset 데스크톱에서 지도 중심을 픽셀 단위로 이동할 오프셋
  * @param options.onCenterChange 사용자가 지도를 드래그한 뒤 변경된 중심 좌표를 전달하는 콜백
  * @returns 지도 컨테이너 ref / 현재 로딩 상태 / 재시도 / 확대 및 축소 제어 함수와 가능 여부를 포함한 객체
@@ -180,6 +184,7 @@ export function useKakaoMap({
   center,
   level,
   markers,
+  routePath,
   panOffset,
   onCenterChange,
 }: UseKakaoMapOptions): UseKakaoMapResult {
@@ -187,7 +192,10 @@ export function useKakaoMap({
   const mapRef = useRef<KakaoMapInstance | null>(null);
   const mapsRef = useRef<KakaoMapsApi | null>(null);
   const mapMarkersRef = useRef<Array<KakaoMapMarker | KakaoMapCustomOverlay>>([]);
-  const configRef = useRef({ center, level, markers });
+  const mapPolylinesRef = useRef<KakaoMapPolyline[]>([]);
+  const fittedRouteRef = useRef<{ map: KakaoMapInstance; key: string } | null>(null);
+  const configRef = useRef({ center, level, markers, routePath });
+  const levelRef = useRef(level);
   const onCenterChangeRef = useRef(onCenterChange);
   const [attempt, setAttempt] = useState(0);
   const [zoomLevel, setZoomLevel] = useState(level);
@@ -196,8 +204,8 @@ export function useKakaoMap({
   );
 
   useEffect(() => {
-    configRef.current = { center, level, markers };
-  }, [center, level, markers]);
+    configRef.current = { center, level, markers, routePath };
+  }, [center, level, markers, routePath]);
 
   useEffect(() => {
     onCenterChangeRef.current = onCenterChange;
@@ -250,6 +258,8 @@ export function useKakaoMap({
       cleanupZoomListener?.();
       mapMarkersRef.current.forEach((marker) => marker.setMap(null));
       mapMarkersRef.current = [];
+      mapPolylinesRef.current.forEach((polyline) => polyline.setMap(null));
+      mapPolylinesRef.current = [];
       mapRef.current = null;
       mapsRef.current = null;
       container.replaceChildren();
@@ -262,8 +272,12 @@ export function useKakaoMap({
     if (status !== 'ready' || !map || !maps) return;
 
     map.setCenter(new maps.LatLng(center.latitude, center.longitude));
-    map.setLevel(level);
-    setZoomLevel(level);
+    // 드래그 등으로 center만 바뀔 때 사용자의 현재 확대 단계를 유지하도록 level prop이 바뀔 때만 적용한다.
+    if (levelRef.current !== level) {
+      map.setLevel(level);
+      setZoomLevel(level);
+      levelRef.current = level;
+    }
     if (panOffset && (panOffset.x !== 0 || panOffset.y !== 0) && window.innerWidth >= 640) {
       map.panBy?.(panOffset.x, panOffset.y);
     }
@@ -294,11 +308,62 @@ export function useKakaoMap({
       });
     });
 
+    mapPolylinesRef.current = [];
+    if (routePath && routePath.length > 1 && maps.Polyline) {
+      const path = routePath.map(({ latitude, longitude }) => new maps.LatLng(latitude, longitude));
+      // 지도 배경과 대비되도록 흰색 외곽선 위에 파란 점선을 겹쳐 경로를 그린다.
+      mapPolylinesRef.current = [
+        new maps.Polyline({
+          map,
+          path,
+          strokeWeight: 10,
+          strokeColor: '#ffffff',
+          strokeOpacity: 1,
+          strokeStyle: 'solid',
+          zIndex: 1,
+        }),
+        new maps.Polyline({
+          map,
+          path,
+          strokeWeight: 6,
+          strokeColor: '#2386b8',
+          strokeOpacity: 1,
+          strokeStyle: 'dashed',
+          zIndex: 2,
+        }),
+      ];
+
+      const routeKey = routePath
+        .map(({ latitude, longitude }) => `${latitude},${longitude}`)
+        .join(';');
+      // 같은 경로에서 마커나 상태만 갱신될 때 사용자 줌 / 이동을 덮어쓰지 않도록 경로당 한 번만 범위를 맞춘다.
+      if (
+        map.setBounds &&
+        maps.LatLngBounds &&
+        (fittedRouteRef.current?.map !== map || fittedRouteRef.current.key !== routeKey)
+      ) {
+        const bounds = new maps.LatLngBounds();
+        path.forEach((position) => bounds.extend(position));
+        markers.forEach(({ latitude, longitude }) => {
+          bounds.extend(new maps.LatLng(latitude, longitude));
+        });
+        const isMobile = window.innerWidth < 640;
+        // 상단(모바일) 또는 좌측(데스크톱) 정보 패널에 경로가 가리지 않도록 패딩을 적용한다.
+        map.setBounds(bounds, isMobile ? 460 : 48, isMobile ? 80 : 56, 24, isMobile ? 80 : 520);
+        setZoomLevel(map.getLevel());
+        fittedRouteRef.current = { map, key: routeKey };
+      }
+    } else {
+      fittedRouteRef.current = null;
+    }
+
     return () => {
       mapMarkersRef.current.forEach((marker) => marker.setMap(null));
       mapMarkersRef.current = [];
+      mapPolylinesRef.current.forEach((polyline) => polyline.setMap(null));
+      mapPolylinesRef.current = [];
     };
-  }, [center.latitude, center.longitude, level, markers, panOffset, status]);
+  }, [center.latitude, center.longitude, level, markers, panOffset, routePath, status]);
 
   const retry = useCallback(() => {
     setStatus('loading');

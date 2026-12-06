@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { TopHeader } from '@/app/_components/top-header';
+import type { KakaoMapPosition } from '@/shared/lib';
 import { Button, ButtonLink, Icon, KakaoMap, type KakaoMapPlaceMarker } from '@/shared/ui';
 
 import type { PlaceDetail } from '../_model/place-detail';
@@ -29,6 +30,7 @@ interface PlaceMapViewProps {
 
 type OriginStatus = 'loading' | 'ready' | 'unavailable';
 type OriginSource = 'selected' | 'current' | null;
+const EMPTY_ROUTE_PATH: KakaoMapPosition[] = [];
 
 interface PlacePanelProps {
   /** 패널에 표시할 장소 상세 정보 */
@@ -75,7 +77,7 @@ interface MapPickPanelProps {
  * 장소 지도 화면과 길찾기 진입 화면을 렌더링하는 PlaceMapView 컴포넌트입니다.
  *
  * `screen` 값에 따라 장소 정보 패널 또는 길찾기 패널을 지도 위에 표시하며, 길찾기 화면에서 출발지가 전달되지 않은 경우 브라우저 위치 정보로 현재 위치를 조회합니다.
- * 지도 선택 모드로 전환하면 지도 중앙 좌표를 출발지로 확정해 URL에 반영합니다.
+ * 출발지가 확정되면 경로 API를 조회해 지도에 경로를 표시하고 로딩 / 오류 상태를 안내하며, 지도 선택 모드로 전환하면 지도 중앙 좌표를 출발지로 확정해 URL에 반영합니다.
  */
 export function PlaceMapView({ place, screen, routeState: initialRouteState }: PlaceMapViewProps) {
   const searchParams = useSearchParams();
@@ -96,6 +98,12 @@ export function PlaceMapView({ place, screen, routeState: initialRouteState }: P
   const [isPickingOrigin, setIsPickingOrigin] = useState(false);
   const [mapCenter, setMapCenter] = useState(routeState.destination);
   const [pickCenter, setPickCenter] = useState(routeState.destination);
+  const [routeResult, setRouteResult] = useState<{
+    key: string;
+    path: KakaoMapPosition[];
+  } | null>(null);
+  const [routeErrorKey, setRouteErrorKey] = useState<string | null>(null);
+  const [routeAttempt, setRouteAttempt] = useState(0);
   const hasSelectedOrigin = routeState.origin !== null;
   const origin = routeState.origin ?? currentOrigin;
   const originStatus = hasSelectedOrigin ? 'ready' : currentStatus;
@@ -135,7 +143,29 @@ export function PlaceMapView({ place, screen, routeState: initialRouteState }: P
     routeState.destination,
     routeState.originLabel,
   ]);
-
+  const routeRequestKey =
+    isDirections && !isPickingOrigin && origin
+      ? [
+          place.id,
+          routeState.transport,
+          origin.latitude,
+          origin.longitude,
+          routeState.destination.latitude,
+          routeState.destination.longitude,
+          routeAttempt,
+        ].join(':')
+      : null;
+  const routePath =
+    routeRequestKey !== null && routeResult?.key === routeRequestKey
+      ? routeResult.path
+      : EMPTY_ROUTE_PATH;
+  const routeStatus = !routeRequestKey
+    ? 'idle'
+    : routeErrorKey === routeRequestKey
+      ? 'error'
+      : routeResult?.key === routeRequestKey
+        ? 'ready'
+        : 'loading';
   useEffect(() => {
     if (!isDirections || hasSelectedOrigin) return;
     let active = true;
@@ -166,6 +196,39 @@ export function PlaceMapView({ place, screen, routeState: initialRouteState }: P
       window.clearTimeout(requestId);
     };
   }, [isDirections, hasSelectedOrigin]);
+
+  useEffect(() => {
+    if (!routeRequestKey || !origin) return;
+
+    const controller = new AbortController();
+    const query = new URLSearchParams({
+      transport: routeState.transport,
+      originLatitude: String(origin.latitude),
+      originLongitude: String(origin.longitude),
+      destinationLatitude: String(routeState.destination.latitude),
+      destinationLongitude: String(routeState.destination.longitude),
+    });
+
+    fetch(`/places/${encodeURIComponent(place.id)}/directions/path?${query}`, {
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        const result: unknown = await response.json();
+        if (!response.ok || !isDirectionsPathResponse(result)) {
+          throw new Error('경로를 불러오지 못했습니다.');
+        }
+        return result.path;
+      })
+      .then((path) => {
+        setRouteResult({ key: routeRequestKey, path });
+      })
+      .catch(() => {
+        if (controller.signal.aborted) return;
+        setRouteErrorKey(routeRequestKey);
+      });
+
+    return () => controller.abort();
+  }, [origin, place.id, routeRequestKey, routeState.destination, routeState.transport]);
 
   function startMapPick() {
     setPickCenter(mapCenter);
@@ -209,8 +272,36 @@ export function PlaceMapView({ place, screen, routeState: initialRouteState }: P
           markers={markers}
           onCenterChange={handleMapCenterChange}
           panOffset={panOffset}
+          routePath={routePath}
           showZoomControls
         />
+        {isDirections && routeStatus === 'loading' ? (
+          <div
+            aria-live="polite"
+            className="pointer-events-none absolute inset-x-16 bottom-16 z-10 flex justify-center"
+            role="status"
+          >
+            <p className="rounded-full bg-surface-default px-16 py-8 text-body-b3 text-text-secondary shadow-[0_8px_24px_rgba(0,0,0,0.16)]">
+              경로를 불러오는 중이에요.
+            </p>
+          </div>
+        ) : null}
+        {isDirections && routeStatus === 'error' ? (
+          <div
+            aria-live="assertive"
+            className="absolute inset-x-16 bottom-16 z-10 flex items-center justify-center gap-12 rounded-full bg-surface-default px-16 py-8 text-body-b3 text-text-secondary shadow-[0_8px_24px_rgba(0,0,0,0.16)]"
+            role="alert"
+          >
+            <p>경로를 불러오지 못했어요.</p>
+            <button
+              className="shrink-0 font-medium text-text-brand underline underline-offset-2"
+              onClick={() => setRouteAttempt((current) => current + 1)}
+              type="button"
+            >
+              다시 시도
+            </button>
+          </div>
+        ) : null}
         {isPickingOrigin ? (
           <div
             aria-hidden="true"
@@ -250,6 +341,32 @@ export function PlaceMapView({ place, screen, routeState: initialRouteState }: P
         </aside>
       </main>
     </div>
+  );
+}
+
+/**
+ * 경로 API 응답이 2개 이상의 유한한 좌표 목록(`path`)을 포함하는지 검증한다.
+ *
+ * @param value 파싱된 API 응답 값
+ * @returns 유효한 경로 좌표 응답 여부
+ */
+function isDirectionsPathResponse(value: unknown): value is { path: KakaoMapPosition[] } {
+  if (typeof value !== 'object' || value === null || !('path' in value)) return false;
+  const path = value.path;
+  return (
+    Array.isArray(path) &&
+    path.length > 1 &&
+    path.every(
+      (point) =>
+        typeof point === 'object' &&
+        point !== null &&
+        'latitude' in point &&
+        'longitude' in point &&
+        typeof point.latitude === 'number' &&
+        Number.isFinite(point.latitude) &&
+        typeof point.longitude === 'number' &&
+        Number.isFinite(point.longitude),
+    )
   );
 }
 
