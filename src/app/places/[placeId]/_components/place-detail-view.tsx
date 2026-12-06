@@ -2,7 +2,7 @@
 
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 
 import {
   Button,
@@ -11,10 +11,10 @@ import {
   Chip,
   CourseListItem,
   Divider,
-  Icon,
   IconButton,
   InfoCard,
   InfoTag,
+  KakaoMap,
   MenuCard,
   Modal,
   ModalTitle,
@@ -106,6 +106,10 @@ function PlaceDetailContent({
       }));
   const courses = expandedCourses ? place.courses : place.courses.slice(0, 4);
   const photoIndex = Math.min(photo, Math.max(0, place.photoCount - 1));
+  const mapMarkers = useMemo(
+    () => [{ id: place.id, title: place.name, variant: 'pill' as const, ...place.location }],
+    [place.id, place.location, place.name],
+  );
 
   /**
    * 상단 액션 버튼 영역 아래에 장소 상세 알림 토스트를 표시한다.
@@ -358,41 +362,33 @@ function PlaceDetailContent({
             label="장소 이용 정보"
             className="xl:sticky xl:top-[138px]"
             map={
-              <div
-                className={`relative flex h-[220px] items-center justify-center overflow-hidden rounded-2xl ${mapError ? 'bg-surface-subtle' : 'bg-surface-placeholder'}`}
-              >
+              <div className="relative h-[220px] overflow-hidden rounded-2xl bg-surface-subtle">
                 {mapError ? (
-                  <div className="flex flex-col items-center gap-18">
+                  <div className="flex h-full flex-col items-center justify-center gap-18">
                     <IconButton
                       variant="round"
                       icon="refresh"
                       label="지도 다시 불러오기"
-                      onClick={() => {
-                        setMapError(false);
-                        router.push(getPlaceMapHref(place.id, place.location, 'map'));
-                      }}
+                      onClick={() => setMapError(false)}
                     />
                     <p className="text-body-b2 text-text-tertiary">지도를 불러오지 못했어요</p>
                   </div>
                 ) : (
-                  <button
-                    aria-label="장소 지도 보기"
-                    className="relative flex size-full cursor-pointer items-center justify-center rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
-                    type="button"
-                    onClick={() => router.push(getPlaceMapHref(place.id, place.location, 'map'))}
-                  >
-                    {place.mapImageSrc ? (
-                      <Image
-                        alt={`${place.name} 지도 미리보기`}
-                        src={place.mapImageSrc}
-                        fill
-                        sizes="460px"
-                        className="object-cover"
-                      />
-                    ) : (
-                      <Icon name="map" size={24} />
-                    )}
-                  </button>
+                  <>
+                    <KakaoMap
+                      center={place.location}
+                      label={`${place.name} 위치 지도`}
+                      level={4}
+                      markers={mapMarkers}
+                      className="pointer-events-none h-full min-h-0 w-full rounded-2xl"
+                    />
+                    <button
+                      aria-label={`${place.name} 지도 보기`}
+                      className="absolute inset-0 z-10 cursor-pointer rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
+                      type="button"
+                      onClick={() => router.push(getPlaceMapHref(place.id, place.location, 'map'))}
+                    />
+                  </>
                 )}
               </div>
             }
