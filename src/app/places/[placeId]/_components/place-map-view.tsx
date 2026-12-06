@@ -143,7 +143,7 @@ export function PlaceMapView({ place, screen, routeState: initialRouteState }: P
 
   return (
     <div className="[--td-size-header-height:64px]">
-      <TopHeader showSearchArea={false} />
+      <TopHeader navigation="none" showSearchArea={false} />
       <main className="relative h-[calc(100dvh-var(--spacing-header-height))] min-h-[360px] w-full">
         <KakaoMap
           center={routeState.destination}
