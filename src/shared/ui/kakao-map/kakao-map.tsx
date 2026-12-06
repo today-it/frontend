@@ -14,6 +14,8 @@ export interface KakaoMapProps {
   center: KakaoMapPosition;
   /** 지도에 표시할 장소 마커 목록 (기본값: 빈 배열) */
   markers?: KakaoMapPlaceMarker[];
+  /** 지도에 표시할 경로 좌표 목록 (2개 이상일 때 경로선 표시) */
+  routePath?: KakaoMapPosition[];
   /** 카카오 지도 확대 레벨 (기본값: `4`) */
   level?: number;
   /** 지도 섹션에 추가로 적용할 CSS 클래스명 */
@@ -38,7 +40,7 @@ export interface KakaoMapStatusProps {
 const defaultMarkers: KakaoMapPlaceMarker[] = [];
 
 /**
- * 지정한 중심 좌표와 마커 목록을 카카오 지도에 렌더링하는 공용 KakaoMap 컴포넌트입니다.
+ * 지정한 중심 좌표와 마커 / 경로를 카카오 지도에 렌더링하는 공용 KakaoMap 컴포넌트입니다.
  *
  * 내부적으로 `useKakaoMap` 훅을 사용해 SDK 로드와 지도 상태 동기화를 처리합니다.
  * 지도가 준비되기 전에는 지도 컨테이너를 숨기고 `KakaoMapStatus`로 로딩 / 앱 키 미설정 / 오류 상태를 표시합니다.
@@ -51,6 +53,7 @@ const defaultMarkers: KakaoMapPlaceMarker[] = [];
 export function KakaoMap({
   center,
   markers = defaultMarkers,
+  routePath,
   level = 4,
   className,
   label = '장소 지도',
@@ -62,6 +65,7 @@ export function KakaoMap({
     center,
     level,
     markers,
+    routePath,
     panOffset,
     onCenterChange,
   });

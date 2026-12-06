@@ -9,6 +9,13 @@ export interface KakaoMapInstance {
   getLevel(): number;
   getCenter?(): KakaoMapLatLng;
   panBy?(dx: number, dy: number): void;
+  setBounds?(
+    bounds: KakaoMapBounds,
+    paddingTop?: number,
+    paddingRight?: number,
+    paddingBottom?: number,
+    paddingLeft?: number,
+  ): void;
 }
 
 export interface KakaoMapMarker {
@@ -17,6 +24,14 @@ export interface KakaoMapMarker {
 
 export interface KakaoMapCustomOverlay {
   setMap(map: KakaoMapInstance | null): void;
+}
+
+export interface KakaoMapPolyline {
+  setMap(map: KakaoMapInstance | null): void;
+}
+
+export interface KakaoMapBounds {
+  extend(position: KakaoMapLatLng): void;
 }
 
 export interface KakaoMapLatLng {
@@ -28,6 +43,7 @@ export interface KakaoMapLatLng {
 
 export interface KakaoMapsApi {
   LatLng: new (latitude: number, longitude: number) => KakaoMapLatLng;
+  LatLngBounds?: new () => KakaoMapBounds;
   Map: new (
     container: HTMLElement,
     options: { center: KakaoMapLatLng; level: number },
@@ -37,6 +53,15 @@ export interface KakaoMapsApi {
     position: KakaoMapLatLng;
     title?: string;
   }) => KakaoMapMarker;
+  Polyline?: new (options: {
+    map: KakaoMapInstance;
+    path: KakaoMapLatLng[];
+    strokeWeight: number;
+    strokeColor: string;
+    strokeOpacity: number;
+    strokeStyle: 'solid' | 'dashed';
+    zIndex?: number;
+  }) => KakaoMapPolyline;
   CustomOverlay?: new (options: {
     map: KakaoMapInstance;
     position: KakaoMapLatLng;
