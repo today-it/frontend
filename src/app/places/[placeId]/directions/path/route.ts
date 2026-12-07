@@ -13,6 +13,8 @@ interface TransitRouteSegment {
   stops: string[];
 }
 
+const WALKING_CONNECTOR_THRESHOLD_METERS = 20;
+
 function failure(status: number, code: string) {
   return Response.json({ code }, { status, headers: { 'Cache-Control': 'no-store' } });
 }
@@ -198,6 +200,141 @@ function extractTransitSegments(payload: unknown): TransitRouteSegment[] {
 }
 
 /**
+ * API의 대중교통 구간과 출발지 / 도착지 사이에서 빠진 도보 경로를 채운다.
+ *
+ * 응답에 있는 환승 도보는 유지하고, 좌표 간격이 20m보다 큰 누락 구간만 도보 API로 조회한다.
+ * 조회한 연결 도보 경로 중 하나라도 좌표가 2개 미만이면 `null`을 반환한다.
+ */
+async function completeTransitWalkingSegments(
+  segments: TransitRouteSegment[],
+  origin: Position,
+  destination: Position,
+  key: string,
+  request: Request,
+): Promise<TransitRouteSegment[] | null> {
+  if (segments.length === 0) return segments;
+
+  const connectors = new Map<number, Promise<Position[]>>();
+  const firstPathIndex = segments.findIndex((segment) => segment.path.length > 1);
+  if (firstPathIndex >= 0) {
+    const firstPathSegment = segments[firstPathIndex];
+    if (getDistanceMeters(origin, firstPathSegment.path[0]) > WALKING_CONNECTOR_THRESHOLD_METERS) {
+      const existingWalkingIndex = segments
+        .slice(0, firstPathIndex)
+        .findIndex((segment) => segment.type === 'WALKING');
+      const connectorIndex = existingWalkingIndex >= 0 ? existingWalkingIndex : firstPathIndex;
+      connectors.set(
+        connectorIndex,
+        fetchWalkingPath(origin, firstPathSegment.path[0], key, request),
+      );
+    }
+  }
+
+  let previousPathIndex = -1;
+  for (let index = 0; index < segments.length; index += 1) {
+    const segment = segments[index];
+    if (segment.path.length < 2) continue;
+
+    if (previousPathIndex >= 0) {
+      const previous = segments[previousPathIndex];
+      const gap = getDistanceMeters(previous.path.at(-1)!, segment.path[0]);
+
+      if (gap > WALKING_CONNECTOR_THRESHOLD_METERS) {
+        const emptyWalkingOffset = segments
+          .slice(previousPathIndex + 1, index)
+          .findIndex((candidate) => candidate.type === 'WALKING');
+        const connectorIndex =
+          emptyWalkingOffset >= 0 ? previousPathIndex + 1 + emptyWalkingOffset : index;
+        connectors.set(
+          connectorIndex,
+          fetchWalkingPath(previous.path.at(-1)!, segment.path[0], key, request),
+        );
+      }
+    }
+
+    previousPathIndex = index;
+  }
+
+  const lastPathIndex = segments.findLastIndex((segment) => segment.path.length > 1);
+  if (lastPathIndex >= 0) {
+    const lastPathSegment = segments[lastPathIndex];
+    if (
+      getDistanceMeters(lastPathSegment.path.at(-1)!, destination) >
+      WALKING_CONNECTOR_THRESHOLD_METERS
+    ) {
+      const existingWalkingIndex = segments
+        .slice(lastPathIndex + 1)
+        .findIndex((segment) => segment.type === 'WALKING');
+      const connectorIndex =
+        existingWalkingIndex >= 0 ? lastPathIndex + 1 + existingWalkingIndex : segments.length;
+      connectors.set(
+        connectorIndex,
+        fetchWalkingPath(lastPathSegment.path.at(-1)!, destination, key, request),
+      );
+    }
+  }
+
+  if (connectors.size === 0) return segments;
+
+  const connectorPaths = new Map(
+    await Promise.all([...connectors].map(async ([index, path]) => [index, await path] as const)),
+  );
+  if ([...connectorPaths.values()].some((path) => path.length < 2)) return null;
+
+  const completed: TransitRouteSegment[] = [];
+  for (let index = 0; index <= segments.length; index += 1) {
+    const connectorPath = connectorPaths.get(index);
+    if (connectorPath && connectorPath.length > 1) {
+      const existingSegment = segments[index];
+      if (existingSegment?.type === 'WALKING' && existingSegment.path.length < 2) {
+        completed.push({ ...existingSegment, path: connectorPath });
+      } else {
+        completed.push({ type: 'WALKING', path: connectorPath, stops: [] });
+      }
+    }
+
+    if (index < segments.length) completed.push(segments[index]);
+  }
+
+  return completed;
+}
+
+/** 두 위경도 좌표 사이의 대략적인 지표 거리를 미터 단위로 계산한다. */
+function getDistanceMeters(first: Position, second: Position): number {
+  const radians = (degrees: number) => (degrees * Math.PI) / 180;
+  const latitudeDelta = radians(second.latitude - first.latitude);
+  const longitudeDelta = radians(second.longitude - first.longitude);
+  const latitudeStart = radians(first.latitude);
+  const latitudeEnd = radians(second.latitude);
+  const haversine =
+    Math.sin(latitudeDelta / 2) ** 2 +
+    Math.cos(latitudeStart) * Math.cos(latitudeEnd) * Math.sin(longitudeDelta / 2) ** 2;
+
+  return 6_371_000 * 2 * Math.atan2(Math.sqrt(haversine), Math.sqrt(1 - haversine));
+}
+
+/** 카카오 도보 경로 API에서 두 지점 사이의 실제 도보 경로를 조회한다. */
+async function fetchWalkingPath(
+  origin: Position,
+  destination: Position,
+  key: string,
+  request: Request,
+): Promise<Position[]> {
+  try {
+    const response = await fetch(createRouteUrl('walking', origin, destination), {
+      headers: { Authorization: `KakaoAK ${key}` },
+      cache: 'no-store',
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(10_000)]),
+    });
+    if (!response.ok) return [];
+    return extractRoutePath('walking', await response.json());
+  } catch (error) {
+    if (request.signal.aborted) throw error;
+    return [];
+  }
+}
+
+/**
  * 이동수단별 카카오 길찾기 응답 구조에서 예상 소요 시간(초)을 추출한다.
  *
  * - `driving`: `routes[0].summary.duration`에서 초 단위 소요 시간을 읽는다.
@@ -319,11 +456,25 @@ export async function GET(request: Request) {
     if (!response.ok) return failure(response.status === 429 ? 429 : 502, 'ROUTE_FAILED');
 
     const payload: unknown = await response.json();
-    const path = extractRoutePath(transport, payload);
+    const durationSeconds = extractRouteDurationSeconds(transport, payload);
+    let segments = transport === 'transit' ? extractTransitSegments(payload) : [];
+    if (transport === 'transit') {
+      const completedSegments = await completeTransitWalkingSegments(
+        segments,
+        originPosition,
+        destinationPosition,
+        key,
+        request,
+      );
+      if (!completedSegments) return failure(502, 'ROUTE_FAILED');
+      segments = completedSegments;
+    }
+    const path =
+      transport === 'transit'
+        ? segments.flatMap((segment) => segment.path)
+        : extractRoutePath(transport, payload);
     if (path.length < 2) return failure(404, 'ROUTE_NOT_FOUND');
 
-    const durationSeconds = extractRouteDurationSeconds(transport, payload);
-    const segments = transport === 'transit' ? extractTransitSegments(payload) : [];
     return Response.json(
       { path, durationSeconds, segments },
       { headers: { 'Cache-Control': 'no-store' } },
