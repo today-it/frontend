@@ -10,15 +10,16 @@ interface OriginAddressSearchProps {
   placeId: string;
   /** 검색 결과에서 출발지 주소를 선택했을 때 호출되는 콜백 */
   onSelect: (address: OriginAddress) => void;
-  /** 주소 검색 취소 버튼 클릭 또는 Escape 키 입력 시 호출되는 콜백 */
+  /** Escape 키로 주소 검색을 취소할 때 호출되는 콜백 */
   onCancel: () => void;
 }
 
 /**
  * 길찾기 패널에서 출발지 주소를 검색하고 선택하는 OriginAddressSearch 컴포넌트입니다.
  *
- * 마운트 시 검색 입력창에 포커스를 이동하고, `useOriginAddressSearch` 훅으로 디바운스된 주소 목록과 상태를 표시합니다.
- * 방향키 / Enter / Escape 키보드 탐색을 지원하며, 한글 조합 입력 중에는 검색 요청과 키보드 단축 동작을 보류합니다.
+ * 마운트 시 검색 입력창에 포커스를 이동하고, 공백 정규화 기준 3자 이상은 600ms 디바운스 자동 검색으로, 2자 이상은 Enter 입력으로 즉시 조회합니다.
+ * 패널이 마운트된 동안 세션 메모리 캐시를 유지하다가 언마운트 시 폐기하며, 오류 발생 시 자동 재시도 없이 다시 시도 버튼을 표시합니다.
+ * 방향키 / Enter / Escape 키보드 탐색을 지원하고 한글 조합 입력 중에는 검색 요청과 키보드 단축 동작을 보류합니다.
  */
 export function OriginAddressSearch({ placeId, onSelect, onCancel }: OriginAddressSearchProps) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -46,7 +47,7 @@ export function OriginAddressSearch({ placeId, onSelect, onCancel }: OriginAddre
       }}
     >
       <label className="flex flex-col gap-4 rounded-xl border-2 border-border-focus bg-surface-default px-16 py-12">
-        <span className="text-caption-c1 text-text-tertiary">출발</span>
+        <span className="text-caption-c2 font-medium text-text-tertiary">출발</span>
         <input
           aria-activedescendant={active >= 0 ? `${id}-option-${active}` : undefined}
           aria-autocomplete="list"
@@ -55,7 +56,7 @@ export function OriginAddressSearch({ placeId, onSelect, onCancel }: OriginAddre
           aria-expanded={expanded}
           aria-label="출발지 주소 검색"
           autoComplete="off"
-          className="w-full min-w-0 bg-transparent text-body-b1 text-text-primary outline-none placeholder:text-text-muted"
+          className="w-full min-w-0 bg-transparent text-body-b2 leading-[24px] font-medium text-text-primary outline-none placeholder:text-text-muted"
           maxLength={100}
           onChange={(event) => {
             setInput(event.target.value);
@@ -75,10 +76,12 @@ export function OriginAddressSearch({ placeId, onSelect, onCancel }: OriginAddre
               document.getElementById(`${id}-option-${next}`)?.scrollIntoView({ block: 'nearest' });
             } else if (event.key === 'Enter') {
               event.preventDefault();
+              // 활성화된 결과 항목이 있으면 선택하고, 없으면 현재 입력값으로 즉시 검색을 요청한다.
               if (active >= 0) onSelect(search.results[active]);
+              else search.submit();
             }
           }}
-          placeholder="주소를 입력해주세요"
+          placeholder="출발지를 입력하세요"
           ref={inputRef}
           role="combobox"
           value={input}
@@ -98,7 +101,7 @@ export function OriginAddressSearch({ placeId, onSelect, onCancel }: OriginAddre
             >
               <button
                 aria-selected={active === index}
-                className="min-h-option-row w-full cursor-pointer px-16 py-12 text-left text-caption-c1 break-words text-text-primary hover:bg-state-hover aria-selected:bg-state-hover"
+                className="min-h-option-row w-full cursor-pointer px-16 py-12 text-left text-caption-c2 font-medium break-words text-text-primary hover:bg-state-hover aria-selected:bg-state-hover"
                 id={`${id}-option-${index}`}
                 onClick={() => onSelect(address)}
                 onMouseMove={() => setActiveIndex(index)}
@@ -112,14 +115,13 @@ export function OriginAddressSearch({ placeId, onSelect, onCancel }: OriginAddre
           ))}
         </ul>
       ) : null}
-      <p
-        aria-live="polite"
-        className="text-caption-c1 text-text-secondary"
-        id={`${id}-status`}
-        role="status"
-      >
+      <p aria-live="polite" className="sr-only" id={`${id}-status`} role="status">
         {search.status === 'idle'
-          ? '주소를 2자 이상 입력해주세요.'
+          ? search.query.length < 2
+            ? '주소를 2자 이상 입력해주세요.'
+            : search.query.length < 3
+              ? 'Enter로 검색하거나 주소를 3자 이상 입력해주세요.'
+              : 'Enter로 바로 검색하거나 잠시 후 자동 검색됩니다.'
           : search.status === 'loading'
             ? '주소 검색 중'
             : search.status === 'error'
@@ -128,24 +130,15 @@ export function OriginAddressSearch({ placeId, onSelect, onCancel }: OriginAddre
                 ? '검색 결과가 없습니다. 다른 주소를 입력해주세요.'
                 : `검색 결과 ${search.results.length}개`}
       </p>
-      <div className="flex gap-16">
-        {search.status === 'error' ? (
-          <button
-            className="text-body-b3 text-text-brand underline underline-offset-4"
-            onClick={search.retry}
-            type="button"
-          >
-            다시 시도
-          </button>
-        ) : null}
+      {search.status === 'error' ? (
         <button
-          className="text-body-b3 text-text-secondary underline underline-offset-4"
-          onClick={onCancel}
+          className="cursor-pointer text-body-b3 text-text-brand underline underline-offset-4"
+          onClick={search.retry}
           type="button"
         >
-          주소 검색 취소
+          다시 시도
         </button>
-      </div>
+      ) : null}
     </div>
   );
 }

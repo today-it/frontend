@@ -1,6 +1,25 @@
 import { z } from 'zod';
 
-export const originAddressQuerySchema = z.string().trim().min(2).max(100);
+export const ORIGIN_ADDRESS_MIN_QUERY_LENGTH = 2;
+export const ORIGIN_ADDRESS_AUTO_SEARCH_MIN_LENGTH = 3;
+export const ORIGIN_ADDRESS_MAX_QUERY_LENGTH = 100;
+export const ORIGIN_ADDRESS_AUTO_SEARCH_DELAY_MS = 600;
+
+/**
+ * 출발지 주소 검색어의 앞뒤 공백을 제거하고 연속된 공백을 단일 공백으로 정규화한다.
+ *
+ * @param input 사용자가 입력한 원본 주소 검색어
+ * @returns 공백이 정규화된 검색어 문자열
+ */
+export function normalizeOriginAddressQuery(input: string): string {
+  return input.trim().replace(/\s+/g, ' ');
+}
+
+/** 공백 정규화 후 길이(2~100자)를 검증하는 출발지 주소 검색어 스키마 */
+export const originAddressQuerySchema = z
+  .string()
+  .transform(normalizeOriginAddressQuery)
+  .pipe(z.string().min(ORIGIN_ADDRESS_MIN_QUERY_LENGTH).max(ORIGIN_ADDRESS_MAX_QUERY_LENGTH));
 export const originAddressSchema = z.object({
   label: z.string().trim().min(1).max(200),
   latitude: z.number().min(-90).max(90),
