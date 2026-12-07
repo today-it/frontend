@@ -5,9 +5,14 @@ import { cn } from '@/shared/lib';
 import { Button } from '@/shared/ui/button';
 import { Icon } from '@/shared/ui/icon';
 
-import { type KakaoMapPlaceMarker, type KakaoMapStatus, useKakaoMap } from './use-kakao-map';
+import {
+  type KakaoMapPlaceMarker,
+  type KakaoMapRouteSegment,
+  type KakaoMapStatus,
+  useKakaoMap,
+} from './use-kakao-map';
 
-export type { KakaoMapPlaceMarker } from './use-kakao-map';
+export type { KakaoMapPlaceMarker, KakaoMapRouteSegment } from './use-kakao-map';
 
 export interface KakaoMapProps {
   /** 지도 중심 좌표 */
@@ -16,6 +21,8 @@ export interface KakaoMapProps {
   markers?: KakaoMapPlaceMarker[];
   /** 지도에 표시할 경로 좌표 목록 (2개 이상일 때 경로선 표시) */
   routePath?: KakaoMapPosition[];
+  /** 지도에 구간별 색상으로 표시할 경로 목록 (`routePath`와 함께 좌표가 2개 이상인 구간이 있을 때 우선 표시) */
+  routeSegments?: KakaoMapRouteSegment[];
   /** 카카오 지도 확대 레벨 (기본값: `4`) */
   level?: number;
   /** 지도 섹션에 추가로 적용할 CSS 클래스명 */
@@ -54,6 +61,7 @@ export function KakaoMap({
   center,
   markers = defaultMarkers,
   routePath,
+  routeSegments,
   level = 4,
   className,
   label = '장소 지도',
@@ -66,6 +74,7 @@ export function KakaoMap({
     level,
     markers,
     routePath,
+    routeSegments,
     panOffset,
     onCenterChange,
   });

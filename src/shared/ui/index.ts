@@ -41,7 +41,7 @@ export type { InfoCardProps } from './info-card';
 export { InfoCard } from './info-card';
 export type { InfoTagProps } from './info-tag';
 export { InfoTag } from './info-tag';
-export type { KakaoMapPlaceMarker, KakaoMapProps } from './kakao-map';
+export type { KakaoMapPlaceMarker, KakaoMapProps, KakaoMapRouteSegment } from './kakao-map';
 export { KakaoMap } from './kakao-map';
 export type { LoadMoreButtonProps } from './load-more-button';
 export { LoadMoreButton } from './load-more-button';

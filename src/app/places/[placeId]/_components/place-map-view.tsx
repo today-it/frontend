@@ -7,7 +7,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { TopHeader } from '@/app/_components/top-header';
 import type { KakaoMapPosition } from '@/shared/lib';
-import { Button, ButtonLink, Icon, KakaoMap, type KakaoMapPlaceMarker } from '@/shared/ui';
+import {
+  Button,
+  ButtonLink,
+  Icon,
+  KakaoMap,
+  type KakaoMapPlaceMarker,
+  type KakaoMapRouteSegment,
+} from '@/shared/ui';
 
 import type { PlaceDetail } from '../_model/place-detail';
 import {
@@ -46,6 +53,11 @@ interface DirectionsPathResponse {
 }
 
 const EMPTY_ROUTE_PATH: KakaoMapPosition[] = [];
+const TRANSIT_STEP_COLORS: Record<TransitStepType, string> = {
+  WALKING: '#16A34A',
+  BUS: '#2386B8',
+  SUBWAY: '#8B5CF6',
+};
 
 interface PlacePanelProps {
   /** 패널에 표시할 장소 상세 정보 */
@@ -188,6 +200,16 @@ export function PlaceMapView({ place, screen, routeState: initialRouteState }: P
     transit: currentRouteResults.transit?.durationSeconds,
     driving: currentRouteResults.driving?.durationSeconds,
   };
+  const mapRouteSegments = useMemo<KakaoMapRouteSegment[] | undefined>(
+    () =>
+      routeState.transport === 'transit'
+        ? currentRouteResults.transit?.segments.map(({ type, path }) => ({
+            path,
+            strokeColor: TRANSIT_STEP_COLORS[type],
+          }))
+        : undefined,
+    [currentRouteResults.transit?.segments, routeState.transport],
+  );
   const routeStatus = !routeRequestKey
     ? 'idle'
     : routeErrors?.key === routeRequestKey && routeErrors.modes[routeState.transport]
@@ -324,6 +346,7 @@ export function PlaceMapView({ place, screen, routeState: initialRouteState }: P
           onCenterChange={handleMapCenterChange}
           panOffset={panOffset}
           routePath={routePath}
+          routeSegments={mapRouteSegments}
           showZoomControls
         />
         {isDirections && routeStatus === 'loading' ? (
