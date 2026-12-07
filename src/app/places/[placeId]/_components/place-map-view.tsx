@@ -520,7 +520,8 @@ function PlacePanel({ place, routeState }: PlacePanelProps) {
 /**
  * 길찾기 화면에서 출발지 / 도착지, 출발지 지정 방법, 도보 / 대중교통 / 자동차별 예상 소요 시간이 표시되는 이동수단 선택 버튼을 렌더링하는 내부 컴포넌트입니다.
  *
- * 주소 검색 버튼을 누르면 `OriginAddressSearch`를 열어 출발지를 검색하며, 주소를 선택하면 URL에 반영하고 선택 / 취소 시 주소 검색 버튼으로 포커스를 되돌립니다.
+ * 출발 입력창에 포커스하거나 주소 검색 버튼을 누르면 `OriginAddressSearch`로 전환해 출발지를 검색하며, 브라우저 뒤로 가기 / 앞으로 가기(`popstate`) 시 검색을 닫습니다.
+ * 주소를 선택하면 URL에 반영하고 선택 / 취소 시 주소 검색 버튼으로 포커스를 되돌립니다.
  */
 function DirectionsPanel({
   originSource,
@@ -538,9 +539,6 @@ function DirectionsPanel({
     window.addEventListener('popstate', close);
     return () => window.removeEventListener('popstate', close);
   }, []);
-  /**
-   * 출발지 주소 검색 입력을 닫고 주소 검색 버튼으로 포커스를 되돌린다.
-   */
   function closeSearch() {
     setSearching(false);
     searchButton.current?.focus();
@@ -548,7 +546,7 @@ function DirectionsPanel({
   return (
     <div className="flex flex-col gap-24">
       <Link
-        className="inline-flex w-fit items-center gap-8 text-caption-c1 text-text-secondary hover:underline"
+        className="inline-flex w-fit items-center gap-8 text-body-b3 font-medium text-text-secondary hover:underline"
         href={`/places/${encodeURIComponent(place.id)}`}
       >
         <Icon name="chevron-left" size={24} tone="inherit" />
@@ -569,10 +567,19 @@ function DirectionsPanel({
             }}
           />
         ) : (
-          <RouteLocation
-            label="출발"
-            value={routeState.originLabel ?? getOriginLabel(originSource, originStatus)}
-          />
+          <label className="flex min-w-0 flex-col gap-4 rounded-xl border border-border-default bg-surface-default px-16 py-12">
+            <span className="text-caption-c2 font-medium text-text-tertiary">출발</span>
+            <input
+              aria-label="출발지 주소 검색"
+              className="w-full min-w-0 bg-transparent text-body-b2 leading-[24px] font-medium text-text-primary outline-none placeholder:text-text-muted"
+              onFocus={() => setSearching(true)}
+              placeholder="출발지를 입력하세요"
+              defaultValue={
+                routeState.originLabel ??
+                (originSource ? getOriginLabel(originSource, originStatus) : '')
+              }
+            />
+          </label>
         )}
         <RouteLocation label="도착" value={place.name} />
       </div>
