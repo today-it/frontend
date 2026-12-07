@@ -31,10 +31,18 @@ interface PlaceMapViewProps {
 
 type OriginStatus = 'loading' | 'ready' | 'unavailable';
 type OriginSource = 'selected' | 'current' | null;
+type TransitStepType = 'WALKING' | 'BUS' | 'SUBWAY';
+
+interface DirectionsPathSegment {
+  type: TransitStepType;
+  path: KakaoMapPosition[];
+  stops: string[];
+}
 
 interface DirectionsPathResponse {
   path: KakaoMapPosition[];
   durationSeconds: number | null;
+  segments: DirectionsPathSegment[];
 }
 
 const EMPTY_ROUTE_PATH: KakaoMapPosition[] = [];
@@ -390,22 +398,24 @@ export function PlaceMapView({ place, screen, routeState: initialRouteState }: P
 }
 
 /**
- * 경로 API 응답이 2개 이상의 유한한 좌표 목록(`path`)과 유효한 소요 시간(`durationSeconds`)을 포함하는지 검증한다.
+ * 경로 API 응답이 좌표 목록(`path`) / 유효한 소요 시간(`durationSeconds`) / 이동 종류와 좌표 / 정류장 이름을 담은 구간 목록(`segments`)을 포함하는지 검증한다.
  *
  * @param value 파싱된 API 응답 값
- * @returns 유효한 경로 좌표 / 소요 시간 응답 여부
+ * @returns 유효한 경로 / 소요 시간 / 구간 정보 응답 여부
  */
 function isDirectionsPathResponse(value: unknown): value is DirectionsPathResponse {
   if (
     typeof value !== 'object' ||
     value === null ||
     !('path' in value) ||
-    !('durationSeconds' in value)
+    !('durationSeconds' in value) ||
+    !('segments' in value)
   ) {
     return false;
   }
   const path = value.path;
   const durationSeconds = value.durationSeconds;
+  const segments = value.segments;
   return (
     Array.isArray(path) &&
     path.length > 1 &&
@@ -423,7 +433,31 @@ function isDirectionsPathResponse(value: unknown): value is DirectionsPathRespon
     (durationSeconds === null ||
       (typeof durationSeconds === 'number' &&
         Number.isFinite(durationSeconds) &&
-        durationSeconds >= 0))
+        durationSeconds >= 0)) &&
+    Array.isArray(segments) &&
+    segments.every(
+      (segment: unknown) =>
+        typeof segment === 'object' &&
+        segment !== null &&
+        'type' in segment &&
+        'path' in segment &&
+        'stops' in segment &&
+        (segment.type === 'WALKING' || segment.type === 'BUS' || segment.type === 'SUBWAY') &&
+        Array.isArray(segment.path) &&
+        segment.path.every(
+          (point: unknown) =>
+            typeof point === 'object' &&
+            point !== null &&
+            'latitude' in point &&
+            'longitude' in point &&
+            typeof point.latitude === 'number' &&
+            Number.isFinite(point.latitude) &&
+            typeof point.longitude === 'number' &&
+            Number.isFinite(point.longitude),
+        ) &&
+        Array.isArray(segment.stops) &&
+        segment.stops.every((stop: unknown) => typeof stop === 'string'),
+    )
   );
 }
 

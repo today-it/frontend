@@ -5,6 +5,14 @@ interface Position {
   longitude: number;
 }
 
+type TransitStepType = 'WALKING' | 'BUS' | 'SUBWAY';
+
+interface TransitRouteSegment {
+  type: TransitStepType;
+  path: Position[];
+  stops: string[];
+}
+
 function failure(status: number, code: string) {
   return Response.json({ code }, { status, headers: { 'Cache-Control': 'no-store' } });
 }
@@ -155,6 +163,41 @@ function extractRoutePath(transport: Transport, payload: unknown): Position[] {
 }
 
 /**
+ * 대중교통 경로의 step을 종류 / 좌표 / 정류장 이름을 가진 독립 구간으로 변환한다.
+ * 좌표 정보가 없는 step도 종류와 정류장 정보를 보존해 반환한다.
+ *
+ * @param payload 카카오 대중교통 경로 API JSON 응답
+ * @returns 첫 번째 경로의 구간 목록 또는 응답 형식이 맞지 않으면 빈 배열
+ */
+function extractTransitSegments(payload: unknown): TransitRouteSegment[] {
+  if (!isRecord(payload) || !Array.isArray(payload.routes)) return [];
+
+  const route = payload.routes[0];
+  if (!isRecord(route) || !Array.isArray(route.steps)) return [];
+
+  const segments: TransitRouteSegment[] = [];
+  for (const step of route.steps) {
+    if (!isRecord(step) || !isRecord(step.properties)) continue;
+
+    const type = step.properties.type;
+    if (type !== 'WALKING' && type !== 'BUS' && type !== 'SUBWAY') continue;
+
+    const path: Position[] = [];
+    if (isRecord(step.path)) appendPointPairs(path, step.path.points);
+
+    const stops = Array.isArray(step.properties.stops)
+      ? step.properties.stops.flatMap((stop) =>
+          isRecord(stop) && typeof stop.name === 'string' ? [stop.name] : [],
+        )
+      : [];
+
+    segments.push({ type, path, stops });
+  }
+
+  return segments;
+}
+
+/**
  * 이동수단별 카카오 길찾기 응답 구조에서 예상 소요 시간(초)을 추출한다.
  *
  * - `driving`: `routes[0].summary.duration`에서 초 단위 소요 시간을 읽는다.
@@ -222,9 +265,9 @@ function createRouteUrl(transport: Transport, origin: Position, destination: Pos
 }
 
 /**
- * 카카오 길찾기 API에서 실제 경로 좌표(`path`)와 예상 소요 시간(`durationSeconds`, 초)을 조회해 반환한다.
+ * 카카오 길찾기 API에서 실제 경로 좌표(`path`)와 예상 소요 시간(`durationSeconds`, 초)을 조회하고, 대중교통은 구간별 종류 / 좌표 / 정류장 정보(`segments`)도 반환한다.
  *
- * 인증 키는 서버 환경변수(`KAKAO_REST_API_KEY`)에서만 읽고, 필요한 경로 정보 외의 업스트림 응답은 클라이언트에 전달하지 않는다.
+ * 인증 키는 서버 환경변수(`KAKAO_REST_API_KEY`)에서만 읽고, 필요한 경로 정보 외의 업스트림 응답은 클라이언트에 전달하지 않는다. 도보 / 자동차의 `segments`는 빈 배열이다.
  * 요청 파라미터가 유효하지 않으면 400, 인증 키가 없으면 503, 추출된 좌표가 2개 미만이면 404, 업스트림 오류나 10초 타임아웃 시 502(429 응답은 429)를 `no-store`로 반환한다.
  */
 export async function GET(request: Request) {
@@ -280,7 +323,11 @@ export async function GET(request: Request) {
     if (path.length < 2) return failure(404, 'ROUTE_NOT_FOUND');
 
     const durationSeconds = extractRouteDurationSeconds(transport, payload);
-    return Response.json({ path, durationSeconds }, { headers: { 'Cache-Control': 'no-store' } });
+    const segments = transport === 'transit' ? extractTransitSegments(payload) : [];
+    return Response.json(
+      { path, durationSeconds, segments },
+      { headers: { 'Cache-Control': 'no-store' } },
+    );
   } catch {
     return failure(502, 'ROUTE_FAILED');
   }
