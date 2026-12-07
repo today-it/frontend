@@ -112,7 +112,7 @@ interface MapPickPanelProps {
  * 장소 지도 화면과 길찾기 진입 화면을 렌더링하는 PlaceMapView 컴포넌트입니다.
  *
  * `screen` 값에 따라 장소 정보 패널 또는 길찾기 패널을 지도 위에 표시하며, 길찾기 화면에서 출발지가 전달되지 않은 경우 브라우저 위치 정보로 현재 위치를 조회합니다.
- * 출발지가 확정되면 도보 / 대중교통 / 자동차 세 이동수단의 경로 API를 조회해 선택된 이동수단의 경로와 로딩 / 오류 상태를 지도에 표시하고 각 이동수단의 예상 소요 시간을 패널에 전달하며, 지도에서 출발지를 확정하거나 이동수단을 변경하면 URL 쿼리에 반영합니다.
+ * 출발지가 확정되면 도보 / 대중교통 / 자동차 세 이동수단의 경로 API를 조회해 선택된 이동수단의 경로(대중교통은 구간별 색상)와 로딩 / 오류 상태를 지도에 표시하고 각 이동수단의 예상 소요 시간을 패널에 전달하며, 지도에서 출발지를 확정하거나 이동수단을 변경하면 URL 쿼리에 반영합니다.
  */
 export function PlaceMapView({ place, screen, routeState: initialRouteState }: PlaceMapViewProps) {
   const searchParams = useSearchParams();
