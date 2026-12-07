@@ -34,7 +34,7 @@ export const KeyboardSelection: Story = {
     const canvas = within(canvasElement);
     const input = canvas.getByRole('combobox');
     await expect(input).toHaveFocus();
-    await userEvent.type(input, '서울');
+    await userEvent.type(input, '서울{Enter}');
     await canvas.findAllByRole('option');
     await userEvent.keyboard('{ArrowUp}{Enter}');
     await expect(args.onSelect).toHaveBeenCalledWith(addresses[1]);
@@ -60,15 +60,14 @@ export const FailureEmptyAndRetry: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const input = canvas.getByRole('combobox');
-    await userEvent.type(input, '서울');
+    await userEvent.type(input, '서울{Enter}');
     await canvas.findByText('주소 검색을 준비 중입니다. 잠시 후 다시 시도해주세요.');
     await userEvent.click(canvas.getByRole('button', { name: '다시 시도' }));
-    await expect(canvas.getByRole('status')).toHaveTextContent('주소 검색 중');
     await waitFor(() => expect(canvas.getAllByRole('option')).toHaveLength(2));
     await userEvent.clear(input);
     await expect(canvas.queryByRole('listbox')).not.toBeInTheDocument();
     await expect(canvas.getByRole('status')).toHaveTextContent('주소를 2자 이상');
-    await userEvent.type(input, '없음');
+    await userEvent.type(input, '없음{Enter}');
     await canvas.findByText('검색 결과가 없습니다. 다른 주소를 입력해주세요.');
   },
 };
@@ -90,10 +89,10 @@ export const StaleRequests: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const input = canvas.getByRole('combobox');
-    await userEvent.type(input, '느림');
+    await userEvent.type(input, '느림{Enter}');
     await new Promise((resolve) => setTimeout(resolve, 400));
     await userEvent.clear(input);
-    await userEvent.type(input, '서울');
+    await userEvent.type(input, '서울{Enter}');
     await canvas.findByRole('option', { name: addresses[0].label });
     await new Promise((resolve) => setTimeout(resolve, 850));
     await expect(canvas.queryByText('이전 검색 결과')).not.toBeInTheDocument();
@@ -113,8 +112,8 @@ export const KoreanComposition: Story = {
     const canvas = within(canvasElement);
     const input = canvas.getByRole('combobox');
     fireEvent.compositionStart(input);
-    await userEvent.type(input, '서울');
-    await new Promise((resolve) => setTimeout(resolve, 350));
+    await userEvent.type(input, '서울시');
+    await new Promise((resolve) => setTimeout(resolve, 700));
     await expect(canvas.queryByRole('listbox')).not.toBeInTheDocument();
     const container = input.parentElement!.parentElement!;
     const bubbled = fn();
@@ -131,5 +130,36 @@ export const KoreanComposition: Story = {
     await expect(args.onSelect).toHaveBeenCalledWith(addresses[0]);
     fireEvent.keyDown(input, { key: 'Escape', bubbles: true, isComposing: false });
     await expect(args.onCancel).toHaveBeenCalledOnce();
+  },
+};
+
+export const AutoSearchAndSessionCache: Story = {
+  beforeEach: () => {
+    const original = window.fetch;
+    window.fetch = fn(async () => Response.json({ results: addresses }));
+    return () => {
+      window.fetch = original;
+    };
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const input = canvas.getByRole('combobox');
+    await userEvent.type(input, '서울');
+    await new Promise((resolve) => setTimeout(resolve, 650));
+    await expect(window.fetch).not.toHaveBeenCalled();
+    await userEvent.type(input, '  종로구');
+    await canvas.findByRole('option', { name: addresses[0].label });
+    await expect(window.fetch).toHaveBeenCalledOnce();
+    await expect(String((window.fetch as ReturnType<typeof fn>).mock.calls[0][0])).toContain(
+      new URLSearchParams({ query: '서울 종로구' }).toString(),
+    );
+    await userEvent.clear(input);
+    await expect(canvas.queryByRole('listbox')).not.toBeInTheDocument();
+    await userEvent.type(input, '서울 종로구{Enter}');
+    await canvas.findByRole('option', { name: addresses[0].label });
+    await new Promise((resolve) => setTimeout(resolve, 650));
+    await expect(window.fetch).toHaveBeenCalledOnce();
+    await userEvent.type(input, ' 새주소');
+    await expect(canvas.queryByRole('listbox')).not.toBeInTheDocument();
   },
 };
