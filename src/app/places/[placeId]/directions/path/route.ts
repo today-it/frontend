@@ -155,6 +155,41 @@ function extractRoutePath(transport: Transport, payload: unknown): Position[] {
 }
 
 /**
+ * 이동수단별 카카오 길찾기 응답 구조에서 예상 소요 시간(초)을 추출한다.
+ *
+ * - `driving`: `routes[0].summary.duration`에서 초 단위 소요 시간을 읽는다.
+ * - `walking`: `route.properties.totalTime`에서 초 단위 소요 시간을 읽는다.
+ * - `transit`: `routes[0].properties.totalTime`에서 초 단위 소요 시간을 읽는다.
+ *
+ * 값이 없거나 0 이상의 유한한 숫자가 아니면 `null`을 반환한다.
+ *
+ * @param transport 이동수단 (`'walking'` / `'transit'` / `'driving'`)
+ * @param payload 업스트림 API JSON 응답
+ * @returns 추출된 예상 소요 시간(초) 또는 유효하지 않으면 `null`
+ */
+function extractRouteDurationSeconds(transport: Transport, payload: unknown): number | null {
+  if (!isRecord(payload)) return null;
+
+  let duration: unknown;
+  if (transport === 'driving') {
+    const routes = payload.routes;
+    const route = Array.isArray(routes) ? routes[0] : null;
+    const summary = isRecord(route) ? route.summary : null;
+    duration = isRecord(summary) ? summary.duration : null;
+  } else {
+    const routes = payload.routes;
+    const route =
+      transport === 'walking' ? payload.route : Array.isArray(routes) ? routes[0] : null;
+    const properties = isRecord(route) ? route.properties : null;
+    duration = isRecord(properties) ? properties.totalTime : null;
+  }
+
+  return typeof duration === 'number' && Number.isFinite(duration) && duration >= 0
+    ? duration
+    : null;
+}
+
+/**
  * 이동수단에 맞는 카카오 길찾기 업스트림 API 요청 URL을 생성한다.
  *
  * `driving`은 카카오모빌리티 자동차 길찾기 API에 `경도,위도` 형식의 `origin` / `destination`과 상세 경로 옵션을 설정하고, `walking` / `transit`은 카카오 라우팅 API에 `start_x` / `start_y` / `end_x` / `end_y` 파라미터를 설정한다.
@@ -187,9 +222,9 @@ function createRouteUrl(transport: Transport, origin: Position, destination: Pos
 }
 
 /**
- * 카카오 길찾기 API의 실제 경로 좌표를 서버에서 조회해 반환한다.
+ * 카카오 길찾기 API에서 실제 경로 좌표(`path`)와 예상 소요 시간(`durationSeconds`, 초)을 조회해 반환한다.
  *
- * 인증 키는 서버 환경변수(`KAKAO_REST_API_KEY`)에서만 읽고, 경로 좌표(`path`) 외의 업스트림 응답은 클라이언트에 전달하지 않는다.
+ * 인증 키는 서버 환경변수(`KAKAO_REST_API_KEY`)에서만 읽고, 필요한 경로 정보 외의 업스트림 응답은 클라이언트에 전달하지 않는다.
  * 요청 파라미터가 유효하지 않으면 400, 인증 키가 없으면 503, 추출된 좌표가 2개 미만이면 404, 업스트림 오류나 10초 타임아웃 시 502(429 응답은 429)를 `no-store`로 반환한다.
  */
 export async function GET(request: Request) {
@@ -240,10 +275,12 @@ export async function GET(request: Request) {
     });
     if (!response.ok) return failure(response.status === 429 ? 429 : 502, 'ROUTE_FAILED');
 
-    const path = extractRoutePath(transport, await response.json());
+    const payload: unknown = await response.json();
+    const path = extractRoutePath(transport, payload);
     if (path.length < 2) return failure(404, 'ROUTE_NOT_FOUND');
 
-    return Response.json({ path }, { headers: { 'Cache-Control': 'no-store' } });
+    const durationSeconds = extractRouteDurationSeconds(transport, payload);
+    return Response.json({ path, durationSeconds }, { headers: { 'Cache-Control': 'no-store' } });
   } catch {
     return failure(502, 'ROUTE_FAILED');
   }
