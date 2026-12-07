@@ -16,6 +16,7 @@ import {
   getSelectedOriginHref,
   type PlaceMapRouteState,
   type PlaceMapScreen,
+  type PlaceMapTransport,
 } from '../_model/place-map';
 import { OriginAddressSearch } from './origin-address-search';
 
@@ -30,6 +31,12 @@ interface PlaceMapViewProps {
 
 type OriginStatus = 'loading' | 'ready' | 'unavailable';
 type OriginSource = 'selected' | 'current' | null;
+
+interface DirectionsPathResponse {
+  path: KakaoMapPosition[];
+  durationSeconds: number | null;
+}
+
 const EMPTY_ROUTE_PATH: KakaoMapPosition[] = [];
 
 interface PlacePanelProps {
@@ -48,6 +55,10 @@ interface DirectionsPanelProps {
   place: PlaceDetail;
   /** 출발지 / 도착지 / 이동수단을 담은 현재 경로 상태 */
   routeState: PlaceMapRouteState;
+  /** 이동수단을 변경할 때 호출되는 콜백 */
+  onTransportChange: (transport: PlaceMapTransport) => void;
+  /** 이동수단별 경로 API 소요 시간(초) */
+  routeDurations: Partial<Record<PlaceMapTransport, number | null | undefined>>;
   /** 지도에서 출발지를 선택할 때 호출되는 콜백 */
   onMapPick: () => void;
 }
@@ -64,6 +75,10 @@ interface TransportChipProps {
   children: string;
   /** 현재 선택된 이동수단 여부 */
   selected: boolean;
+  /** 경로 API가 반환한 소요 시간(초) */
+  durationSeconds?: number | null;
+  /** 이 이동수단을 선택할 때 호출되는 콜백 */
+  onSelect: () => void;
 }
 
 interface MapPickPanelProps {
@@ -77,7 +92,7 @@ interface MapPickPanelProps {
  * 장소 지도 화면과 길찾기 진입 화면을 렌더링하는 PlaceMapView 컴포넌트입니다.
  *
  * `screen` 값에 따라 장소 정보 패널 또는 길찾기 패널을 지도 위에 표시하며, 길찾기 화면에서 출발지가 전달되지 않은 경우 브라우저 위치 정보로 현재 위치를 조회합니다.
- * 출발지가 확정되면 경로 API를 조회해 지도에 경로를 표시하고 로딩 / 오류 상태를 안내하며, 지도 선택 모드로 전환하면 지도 중앙 좌표를 출발지로 확정해 URL에 반영합니다.
+ * 출발지가 확정되면 도보 / 대중교통 / 자동차 세 이동수단의 경로 API를 조회해 선택된 이동수단의 경로와 로딩 / 오류 상태를 지도에 표시하고 각 이동수단의 예상 소요 시간을 패널에 전달하며, 지도에서 출발지를 확정하거나 이동수단을 변경하면 URL 쿼리에 반영합니다.
  */
 export function PlaceMapView({ place, screen, routeState: initialRouteState }: PlaceMapViewProps) {
   const searchParams = useSearchParams();
@@ -98,11 +113,14 @@ export function PlaceMapView({ place, screen, routeState: initialRouteState }: P
   const [isPickingOrigin, setIsPickingOrigin] = useState(false);
   const [mapCenter, setMapCenter] = useState(routeState.destination);
   const [pickCenter, setPickCenter] = useState(routeState.destination);
-  const [routeResult, setRouteResult] = useState<{
+  const [routeResults, setRouteResults] = useState<{
     key: string;
-    path: KakaoMapPosition[];
+    modes: Partial<Record<PlaceMapTransport, DirectionsPathResponse>>;
   } | null>(null);
-  const [routeErrorKey, setRouteErrorKey] = useState<string | null>(null);
+  const [routeErrors, setRouteErrors] = useState<{
+    key: string;
+    modes: Partial<Record<PlaceMapTransport, true>>;
+  } | null>(null);
   const [routeAttempt, setRouteAttempt] = useState(0);
   const hasSelectedOrigin = routeState.origin !== null;
   const origin = routeState.origin ?? currentOrigin;
@@ -147,7 +165,6 @@ export function PlaceMapView({ place, screen, routeState: initialRouteState }: P
     isDirections && !isPickingOrigin && origin
       ? [
           place.id,
-          routeState.transport,
           origin.latitude,
           origin.longitude,
           routeState.destination.latitude,
@@ -155,15 +172,19 @@ export function PlaceMapView({ place, screen, routeState: initialRouteState }: P
           routeAttempt,
         ].join(':')
       : null;
-  const routePath =
-    routeRequestKey !== null && routeResult?.key === routeRequestKey
-      ? routeResult.path
-      : EMPTY_ROUTE_PATH;
+  const currentRouteResults =
+    routeRequestKey !== null && routeResults?.key === routeRequestKey ? routeResults.modes : {};
+  const routePath = currentRouteResults[routeState.transport]?.path ?? EMPTY_ROUTE_PATH;
+  const routeDurations = {
+    walking: currentRouteResults.walking?.durationSeconds,
+    transit: currentRouteResults.transit?.durationSeconds,
+    driving: currentRouteResults.driving?.durationSeconds,
+  };
   const routeStatus = !routeRequestKey
     ? 'idle'
-    : routeErrorKey === routeRequestKey
+    : routeErrors?.key === routeRequestKey && routeErrors.modes[routeState.transport]
       ? 'error'
-      : routeResult?.key === routeRequestKey
+      : currentRouteResults[routeState.transport]
         ? 'ready'
         : 'loading';
   useEffect(() => {
@@ -201,34 +222,50 @@ export function PlaceMapView({ place, screen, routeState: initialRouteState }: P
     if (!routeRequestKey || !origin) return;
 
     const controller = new AbortController();
-    const query = new URLSearchParams({
-      transport: routeState.transport,
-      originLatitude: String(origin.latitude),
-      originLongitude: String(origin.longitude),
-      destinationLatitude: String(routeState.destination.latitude),
-      destinationLongitude: String(routeState.destination.longitude),
-    });
+    const transports: PlaceMapTransport[] = ['walking', 'transit', 'driving'];
 
-    fetch(`/places/${encodeURIComponent(place.id)}/directions/path?${query}`, {
-      signal: controller.signal,
-    })
-      .then(async (response) => {
-        const result: unknown = await response.json();
-        if (!response.ok || !isDirectionsPathResponse(result)) {
-          throw new Error('경로를 불러오지 못했습니다.');
-        }
-        return result.path;
-      })
-      .then((path) => {
-        setRouteResult({ key: routeRequestKey, path });
-      })
-      .catch(() => {
-        if (controller.signal.aborted) return;
-        setRouteErrorKey(routeRequestKey);
+    transports.forEach((transport) => {
+      const query = new URLSearchParams({
+        transport,
+        originLatitude: String(origin.latitude),
+        originLongitude: String(origin.longitude),
+        destinationLatitude: String(routeState.destination.latitude),
+        destinationLongitude: String(routeState.destination.longitude),
       });
 
+      fetch(`/places/${encodeURIComponent(place.id)}/directions/path?${query}`, {
+        signal: controller.signal,
+      })
+        .then(async (response) => {
+          const result: unknown = await response.json();
+          if (!response.ok || !isDirectionsPathResponse(result)) {
+            throw new Error('경로를 불러오지 못했습니다.');
+          }
+          return result;
+        })
+        .then((result) => {
+          setRouteResults((current) => ({
+            key: routeRequestKey,
+            modes: {
+              ...(current?.key === routeRequestKey ? current.modes : {}),
+              [transport]: result,
+            },
+          }));
+        })
+        .catch(() => {
+          if (controller.signal.aborted) return;
+          setRouteErrors((current) => ({
+            key: routeRequestKey,
+            modes: {
+              ...(current?.key === routeRequestKey ? current.modes : {}),
+              [transport]: true,
+            },
+          }));
+        });
+    });
+
     return () => controller.abort();
-  }, [origin, place.id, routeRequestKey, routeState.destination, routeState.transport]);
+  }, [origin, place.id, routeRequestKey, routeState.destination]);
 
   function startMapPick() {
     setPickCenter(mapCenter);
@@ -251,6 +288,12 @@ export function PlaceMapView({ place, screen, routeState: initialRouteState }: P
   function handleMapCenterChange(center: PlaceMapRouteState['destination']) {
     setMapCenter(center);
     if (isPickingOrigin) setPickCenter(center);
+  }
+
+  function handleTransportChange(transport: PlaceMapTransport) {
+    const params = new URLSearchParams(queryKey);
+    params.set('transport', transport);
+    window.history.pushState(null, '', `?${params.toString()}`);
   }
 
   const panOffset = useMemo(() => (isDirections ? undefined : { x: -240, y: 0 }), [isDirections]);
@@ -332,7 +375,9 @@ export function PlaceMapView({ place, screen, routeState: initialRouteState }: P
               originSource={originSource}
               originStatus={originStatus}
               onMapPick={startMapPick}
+              onTransportChange={handleTransportChange}
               place={place}
+              routeDurations={routeDurations}
               routeState={routeState}
             />
           ) : (
@@ -345,19 +390,27 @@ export function PlaceMapView({ place, screen, routeState: initialRouteState }: P
 }
 
 /**
- * 경로 API 응답이 2개 이상의 유한한 좌표 목록(`path`)을 포함하는지 검증한다.
+ * 경로 API 응답이 2개 이상의 유한한 좌표 목록(`path`)과 유효한 소요 시간(`durationSeconds`)을 포함하는지 검증한다.
  *
  * @param value 파싱된 API 응답 값
- * @returns 유효한 경로 좌표 응답 여부
+ * @returns 유효한 경로 좌표 / 소요 시간 응답 여부
  */
-function isDirectionsPathResponse(value: unknown): value is { path: KakaoMapPosition[] } {
-  if (typeof value !== 'object' || value === null || !('path' in value)) return false;
+function isDirectionsPathResponse(value: unknown): value is DirectionsPathResponse {
+  if (
+    typeof value !== 'object' ||
+    value === null ||
+    !('path' in value) ||
+    !('durationSeconds' in value)
+  ) {
+    return false;
+  }
   const path = value.path;
+  const durationSeconds = value.durationSeconds;
   return (
     Array.isArray(path) &&
     path.length > 1 &&
     path.every(
-      (point) =>
+      (point: unknown) =>
         typeof point === 'object' &&
         point !== null &&
         'latitude' in point &&
@@ -366,7 +419,11 @@ function isDirectionsPathResponse(value: unknown): value is { path: KakaoMapPosi
         Number.isFinite(point.latitude) &&
         typeof point.longitude === 'number' &&
         Number.isFinite(point.longitude),
-    )
+    ) &&
+    (durationSeconds === null ||
+      (typeof durationSeconds === 'number' &&
+        Number.isFinite(durationSeconds) &&
+        durationSeconds >= 0))
   );
 }
 
@@ -404,7 +461,7 @@ function PlacePanel({ place, routeState }: PlacePanelProps) {
 }
 
 /**
- * 길찾기 화면에서 출발지 / 도착지, 출발지 지정 방법, 이동수단을 표시하는 내부 컴포넌트입니다.
+ * 길찾기 화면에서 출발지 / 도착지, 출발지 지정 방법, 도보 / 대중교통 / 자동차별 예상 소요 시간이 표시되는 이동수단 선택 버튼을 렌더링하는 내부 컴포넌트입니다.
  *
  * 주소 검색 버튼을 누르면 `OriginAddressSearch`를 열어 출발지를 검색하며, 주소를 선택하면 URL에 반영하고 선택 / 취소 시 주소 검색 버튼으로 포커스를 되돌립니다.
  */
@@ -412,7 +469,9 @@ function DirectionsPanel({
   originSource,
   originStatus,
   onMapPick,
+  onTransportChange,
   place,
+  routeDurations,
   routeState,
 }: DirectionsPanelProps) {
   const [searching, setSearching] = useState(false);
@@ -463,7 +522,7 @@ function DirectionsPanel({
       <div aria-label="출발지 지정 방법" className="flex flex-wrap gap-8" role="group">
         <button
           aria-expanded={searching}
-          className="inline-flex h-36 items-center rounded-full border border-border-default bg-surface-default px-20 text-caption-c2 font-medium text-text-primary outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
+          className="inline-flex h-36 cursor-pointer items-center rounded-full border border-border-default bg-surface-default px-20 text-caption-c2 font-medium text-text-primary outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
           onClick={() => setSearching(true)}
           ref={searchButton}
           type="button"
@@ -471,7 +530,7 @@ function DirectionsPanel({
           주소 검색
         </button>
         <button
-          className="inline-flex h-36 items-center rounded-full border border-border-default bg-surface-default px-20 text-caption-c2 font-medium text-text-primary outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
+          className="inline-flex h-36 cursor-pointer items-center rounded-full border border-border-default bg-surface-default px-20 text-caption-c2 font-medium text-text-primary outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
           onClick={onMapPick}
           type="button"
         >
@@ -481,9 +540,27 @@ function DirectionsPanel({
       <div className="flex flex-col gap-16 pt-8">
         <p className="text-caption-c2 text-text-muted">이동수단</p>
         <div aria-label="이동수단" className="flex flex-wrap gap-8" role="group">
-          <TransportChip selected={routeState.transport === 'walking'}>도보</TransportChip>
-          <TransportChip selected={routeState.transport === 'transit'}>대중교통</TransportChip>
-          <TransportChip selected={routeState.transport === 'driving'}>자동차</TransportChip>
+          <TransportChip
+            durationSeconds={routeDurations.walking}
+            onSelect={() => onTransportChange('walking')}
+            selected={routeState.transport === 'walking'}
+          >
+            도보
+          </TransportChip>
+          <TransportChip
+            durationSeconds={routeDurations.transit}
+            onSelect={() => onTransportChange('transit')}
+            selected={routeState.transport === 'transit'}
+          >
+            대중교통
+          </TransportChip>
+          <TransportChip
+            durationSeconds={routeDurations.driving}
+            onSelect={() => onTransportChange('driving')}
+            selected={routeState.transport === 'driving'}
+          >
+            자동차
+          </TransportChip>
         </div>
       </div>
     </div>
@@ -552,21 +629,43 @@ function RouteLocation({ label, value }: RouteLocationProps) {
 }
 
 /**
- * 길찾기 패널에서 이동수단 항목을 표시하는 내부 컴포넌트입니다.
+ * 길찾기 패널에서 이동수단 선택 버튼을 표시하는 내부 컴포넌트입니다.
  *
- * `selected`가 `true`이면 반전 배경 스타일과 `aria-current="true"` 속성을 적용합니다.
+ * `selected` 상태를 `aria-pressed`로 전달해 `true`이면 반전 배경 스타일을 적용하며, 소요 시간이 전달되면 이동수단 이름 뒤에 함께 표시합니다.
  */
-function TransportChip({ children, selected }: TransportChipProps) {
+function TransportChip({ children, durationSeconds, onSelect, selected }: TransportChipProps) {
   return (
-    <span
-      aria-current={selected ? 'true' : undefined}
+    <button
+      aria-pressed={selected}
       className={
         selected
-          ? 'inline-flex h-36 items-center rounded-full bg-surface-inverse px-20 text-caption-c2 font-medium text-text-inverse'
-          : 'inline-flex h-36 items-center rounded-full border border-border-default bg-surface-default px-20 text-caption-c2 font-medium text-text-primary'
+          ? 'inline-flex h-36 cursor-pointer items-center rounded-full bg-surface-inverse px-20 text-caption-c2 font-medium text-text-inverse'
+          : 'inline-flex h-36 cursor-pointer items-center rounded-full border border-border-default bg-surface-default px-20 text-caption-c2 font-medium text-text-primary'
       }
+      onClick={onSelect}
+      type="button"
     >
       {children}
-    </span>
+      {durationSeconds !== undefined && durationSeconds !== null ? (
+        <> {formatRouteDuration(durationSeconds)}</>
+      ) : null}
+    </button>
   );
+}
+
+/**
+ * 초 단위 예상 소요 시간을 분 단위로 올림해 이동수단 버튼에 표시할 한국어 시간 문자열로 변환한다.
+ *
+ * 60분 미만이면 `N분`, 60분 이상이면 `H시간 M분` 또는 `H시간` 형식으로 반환한다.
+ *
+ * @param durationSeconds 초 단위 예상 소요 시간
+ * @returns 포맷된 예상 소요 시간 문자열
+ */
+function formatRouteDuration(durationSeconds: number) {
+  const minutes = Math.ceil(durationSeconds / 60);
+  if (minutes < 60) return `${minutes}분`;
+
+  const hours = Math.floor(minutes / 60);
+  const remainingMinutes = minutes % 60;
+  return remainingMinutes > 0 ? `${hours}시간 ${remainingMinutes}분` : `${hours}시간`;
 }
