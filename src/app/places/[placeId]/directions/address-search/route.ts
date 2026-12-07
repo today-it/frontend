@@ -14,10 +14,10 @@ function failure(status: number, code: string) {
 /**
  * 출발지 주소 검색 요청을 카카오 로컬 주소 검색 API로 프록시해 결과를 반환하는 GET 라우트 핸들러다.
  *
- * 단일 `query` 파라미터가 유효하지 않으면 400, `KAKAO_REST_API_KEY`가 없으면 503을 반환하며, 업스트림 오류 시 429 또는 502로 응답한다.
+ * 단일 `query` 파라미터를 공백 정규화한 뒤 길이(2~100자)가 유효하지 않으면 400, `KAKAO_REST_API_KEY`가 없으면 503을 반환하며, 업스트림 오류나 타임아웃(8초) 시 429 또는 502로 응답한다.
  *
  * @param request `query` 검색어를 쿼리 파라미터로 담은 HTTP 요청 객체
- * @returns 주소 검색 결과 또는 오류 코드를 담은 `Cache-Control: no-store` JSON `Response`
+ * @returns 정규화 및 중복 제거된 주소 검색 결과(최대 5개) 또는 오류 코드를 담은 `Cache-Control: no-store` JSON `Response`
  */
 export async function GET(request: Request) {
   const queries = new URL(request.url).searchParams.getAll('query');
