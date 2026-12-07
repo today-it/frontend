@@ -19,11 +19,19 @@ export interface KakaoMapPlaceMarker extends KakaoMapPosition {
   variant?: 'pin' | 'pill' | 'origin' | 'destination';
 }
 
+export interface KakaoMapRouteSegment {
+  /** 구간 경로 좌표 목록 (2개 이상일 때 경로선 표시) */
+  path: KakaoMapPosition[];
+  /** 구간 경로선 색상 */
+  strokeColor: string;
+}
+
 interface UseKakaoMapOptions {
   center: KakaoMapPosition;
   level: number;
   markers: KakaoMapPlaceMarker[];
   routePath?: KakaoMapPosition[];
+  routeSegments?: KakaoMapRouteSegment[];
   panOffset?: { x: number; y: number };
   onCenterChange?: (center: KakaoMapPosition) => void;
 }
@@ -168,7 +176,9 @@ function createRouteMarkerOverlayContent(
  * 카카오 지도 SDK 로드와 지도 인스턴스 / 마커 / 경로선 / 확대 레벨 동기화 상태를 관리하는 훅이다.
  *
  * `NEXT_PUBLIC_KAKAO_MAPS_APP_KEY`가 없으면 `'missing-key'` 상태를 유지한다.
- * 지도가 준비되면 `center` / `level` / `markers` / `routePath` 변경에 맞춰 중심 좌표 / 확대 레벨 / 마커 / 경로선을 갱신하고 `zoom_changed` / `dragend` 이벤트를 구독하며, 2개 이상의 `routePath`가 새로 전달되면 경로와 마커가 보이도록 지도 범위를 한 번 맞춘다.
+ * 지도가 준비되면 `center` / `level` / `markers` / `routePath` / `routeSegments` 변경에 맞춰 중심 좌표 / 확대 레벨 / 마커 / 경로선을 갱신하고 `zoom_changed` / `dragend` 이벤트를 구독한다.
+ * `routePath`와 함께 좌표가 2개 이상인 `routeSegments`가 전달되면 구간별 색상으로 경로선을 그리며, 그렇지 않고 `routePath`가 2개 이상이면 기본 색상으로 단일 경로선을 그린다.
+ * 2개 이상의 `routePath`가 새로 전달되면 경로와 마커가 보이도록 지도 범위를 한 번 맞춘다.
  * 언마운트 또는 재시도 시 이벤트 리스너 / 마커 / 경로선 / 컨테이너 DOM을 정리한다.
  *
  * @param options 지도 초기화 및 동기화 옵션 객체
@@ -176,6 +186,7 @@ function createRouteMarkerOverlayContent(
  * @param options.level 카카오 지도 확대 레벨
  * @param options.markers 지도에 표시할 장소 마커 목록
  * @param options.routePath 지도에 표시할 경로 좌표 목록 (2개 이상일 때 경로선 표시)
+ * @param options.routeSegments 지도에 구간별 색상으로 표시할 경로 목록 (`routePath`와 함께 좌표가 2개 이상인 구간이 있을 때 우선 표시)
  * @param options.panOffset 데스크톱에서 지도 중심을 픽셀 단위로 이동할 오프셋
  * @param options.onCenterChange 사용자가 지도를 드래그한 뒤 변경된 중심 좌표를 전달하는 콜백
  * @returns 지도 컨테이너 ref / 현재 로딩 상태 / 재시도 / 확대 및 축소 제어 함수와 가능 여부를 포함한 객체
@@ -185,6 +196,7 @@ export function useKakaoMap({
   level,
   markers,
   routePath,
+  routeSegments,
   panOffset,
   onCenterChange,
 }: UseKakaoMapOptions): UseKakaoMapResult {
@@ -194,7 +206,7 @@ export function useKakaoMap({
   const mapMarkersRef = useRef<Array<KakaoMapMarker | KakaoMapCustomOverlay>>([]);
   const mapPolylinesRef = useRef<KakaoMapPolyline[]>([]);
   const fittedRouteRef = useRef<{ map: KakaoMapInstance; key: string } | null>(null);
-  const configRef = useRef({ center, level, markers, routePath });
+  const configRef = useRef({ center, level, markers, routePath, routeSegments });
   const levelRef = useRef(level);
   const onCenterChangeRef = useRef(onCenterChange);
   const [attempt, setAttempt] = useState(0);
@@ -204,8 +216,8 @@ export function useKakaoMap({
   );
 
   useEffect(() => {
-    configRef.current = { center, level, markers, routePath };
-  }, [center, level, markers, routePath]);
+    configRef.current = { center, level, markers, routePath, routeSegments };
+  }, [center, level, markers, routePath, routeSegments]);
 
   useEffect(() => {
     onCenterChangeRef.current = onCenterChange;
@@ -309,30 +321,55 @@ export function useKakaoMap({
     });
 
     mapPolylinesRef.current = [];
-    if (routePath && routePath.length > 1 && maps.Polyline) {
-      const path = routePath.map(({ latitude, longitude }) => new maps.LatLng(latitude, longitude));
-      // 지도 배경과 대비되도록 흰색 외곽선 위에 파란 점선을 겹쳐 경로를 그린다.
-      mapPolylinesRef.current = [
-        new maps.Polyline({
-          map,
-          path,
-          strokeWeight: 10,
-          strokeColor: '#ffffff',
-          strokeOpacity: 1,
-          strokeStyle: 'solid',
-          zIndex: 1,
-        }),
-        new maps.Polyline({
-          map,
-          path,
-          strokeWeight: 6,
-          strokeColor: '#2386b8',
-          strokeOpacity: 1,
-          strokeStyle: 'dashed',
-          zIndex: 2,
-        }),
-      ];
+    const drawableSegments = (routeSegments ?? [])
+      .filter((segment) => segment.path.length > 1)
+      .map(({ path, strokeColor }) => ({
+        path: path.map(({ latitude, longitude }) => new maps.LatLng(latitude, longitude)),
+        strokeColor,
+      }));
+    const routeToDraw =
+      drawableSegments.length > 0 && routePath
+        ? drawableSegments
+        : routePath && routePath.length > 1
+          ? [
+              {
+                path: routePath.map(
+                  ({ latitude, longitude }) => new maps.LatLng(latitude, longitude),
+                ),
+                strokeColor: '#2386b8',
+              },
+            ]
+          : [];
 
+    const Polyline = maps.Polyline;
+    if (routeToDraw.length > 0 && Polyline) {
+      // 각 경로 구간에 흰색 외곽선과 지정된 색의 점선을 겹쳐 지도 배경과 구분한다.
+      routeToDraw.forEach(({ path, strokeColor }) => {
+        mapPolylinesRef.current.push(
+          new Polyline({
+            map,
+            path,
+            strokeWeight: 10,
+            strokeColor: '#ffffff',
+            strokeOpacity: 1,
+            strokeStyle: 'solid',
+            zIndex: 1,
+          }),
+          new Polyline({
+            map,
+            path,
+            strokeWeight: 6,
+            strokeColor,
+            strokeOpacity: 1,
+            strokeStyle: 'dashed',
+            zIndex: 2,
+          }),
+        );
+      });
+    }
+
+    if (routePath && routePath.length > 1) {
+      const path = routePath.map(({ latitude, longitude }) => new maps.LatLng(latitude, longitude));
       const routeKey = routePath
         .map(({ latitude, longitude }) => `${latitude},${longitude}`)
         .join(';');
@@ -363,7 +400,16 @@ export function useKakaoMap({
       mapPolylinesRef.current.forEach((polyline) => polyline.setMap(null));
       mapPolylinesRef.current = [];
     };
-  }, [center.latitude, center.longitude, level, markers, panOffset, routePath, status]);
+  }, [
+    center.latitude,
+    center.longitude,
+    level,
+    markers,
+    panOffset,
+    routePath,
+    routeSegments,
+    status,
+  ]);
 
   const retry = useCallback(() => {
     setStatus('loading');
