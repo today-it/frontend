@@ -89,7 +89,12 @@ export const StaleRequests: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const input = canvas.getByRole('combobox');
-    await userEvent.type(input, '느림{Enter}');
+    await userEvent.type(input, '느림');
+    const status = canvas.getByRole('status');
+    await expect(status).toHaveClass('sr-only');
+    await expect(status).toHaveTextContent('Enter로 검색하거나 주소를 3자 이상 입력해주세요.');
+    await userEvent.keyboard('{Enter}');
+    await expect(status).toHaveTextContent('주소 검색 중');
     await new Promise((resolve) => setTimeout(resolve, 400));
     await userEvent.clear(input);
     await userEvent.type(input, '서울{Enter}');
