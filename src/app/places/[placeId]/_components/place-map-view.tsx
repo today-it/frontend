@@ -181,14 +181,17 @@ export function PlaceMapView({ place, screen, routeState: initialRouteState }: P
     routeState.destination,
     routeState.originLabel,
   ]);
+  const originLatitude = origin?.latitude;
+  const originLongitude = origin?.longitude;
+  const { latitude: destinationLatitude, longitude: destinationLongitude } = routeState.destination;
   const routeRequestKey =
     isDirections && !isPickingOrigin && origin
       ? [
           place.id,
-          origin.latitude,
-          origin.longitude,
-          routeState.destination.latitude,
-          routeState.destination.longitude,
+          originLatitude,
+          originLongitude,
+          destinationLatitude,
+          destinationLongitude,
           routeAttempt,
         ].join(':')
       : null;
@@ -249,7 +252,7 @@ export function PlaceMapView({ place, screen, routeState: initialRouteState }: P
   }, [isDirections, hasSelectedOrigin]);
 
   useEffect(() => {
-    if (!routeRequestKey || !origin) return;
+    if (!routeRequestKey || originLatitude === undefined || originLongitude === undefined) return;
 
     const controller = new AbortController();
     const transports: PlaceMapTransport[] = ['walking', 'transit', 'driving'];
@@ -257,10 +260,10 @@ export function PlaceMapView({ place, screen, routeState: initialRouteState }: P
     transports.forEach((transport) => {
       const query = new URLSearchParams({
         transport,
-        originLatitude: String(origin.latitude),
-        originLongitude: String(origin.longitude),
-        destinationLatitude: String(routeState.destination.latitude),
-        destinationLongitude: String(routeState.destination.longitude),
+        originLatitude: String(originLatitude),
+        originLongitude: String(originLongitude),
+        destinationLatitude: String(destinationLatitude),
+        destinationLongitude: String(destinationLongitude),
       });
 
       fetch(`/places/${encodeURIComponent(place.id)}/directions/path?${query}`, {
@@ -295,7 +298,14 @@ export function PlaceMapView({ place, screen, routeState: initialRouteState }: P
     });
 
     return () => controller.abort();
-  }, [origin, place.id, routeRequestKey, routeState.destination]);
+  }, [
+    originLatitude,
+    originLongitude,
+    destinationLatitude,
+    destinationLongitude,
+    place.id,
+    routeRequestKey,
+  ]);
 
   function startMapPick() {
     setPickCenter(mapCenter);
