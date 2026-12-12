@@ -128,16 +128,25 @@ describe('코스 응답 변환', () => {
 });
 
 describe('추천 조회 조건', () => {
-  it('첫 선호 지역을 5자리 코드로, 콘셉트를 API 이름으로 최대 2개 보낸다', () => {
+  it('첫 선호 지역을 5자리 코드로, 선호 테마 이름을 최대 2개 보낸다', () => {
     expect(
       getCourseRecommendationParams({
         preferredRegions: [
           { sidoCode: '11', sigunguCode: '440' },
           { sidoCode: '26', sigunguCode: '350' },
         ],
-        preferredThemes: ['ROMANTIC', 'COZY', 'QUIET'],
+        preferredThemes: ['로맨틱', '아늑함', '조용함'],
       }),
     ).toEqual({ region: '11440', themes: ['로맨틱', '아늑함'] });
+  });
+
+  it('예전 테마 코드는 이름으로 바꾸고, 지원하지 않는 값과 중복은 뺀다', () => {
+    expect(
+      getCourseRecommendationParams({
+        preferredRegions: [],
+        preferredThemes: ['없는테마', 'ROMANTIC', '로맨틱', '레트로'],
+      }),
+    ).toEqual({ themes: ['로맨틱', '레트로'] });
   });
 
   it('취향이 없으면 빈 조건을 만든다', () => {
@@ -148,7 +157,7 @@ describe('추천 조회 조건', () => {
 
   it('선호 지역이나 콘셉트가 하나라도 있으면 취향을 설정한 것으로 본다', () => {
     expect(hasCoursePreference({ preferredRegions: [], preferredThemes: [] })).toBe(false);
-    expect(hasCoursePreference({ preferredRegions: [], preferredThemes: ['RETRO'] })).toBe(true);
+    expect(hasCoursePreference({ preferredRegions: [], preferredThemes: ['레트로'] })).toBe(true);
     expect(
       hasCoursePreference({
         preferredRegions: [{ sidoCode: '11', sigunguCode: '110' }],

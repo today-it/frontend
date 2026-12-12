@@ -88,6 +88,22 @@ export const courseThemeNames: Readonly<Record<PreferredTheme, string>> = {
   NATURE_FRIENDLY: '자연친화적',
 };
 
+const courseThemeNameSet: ReadonlySet<string> = new Set(Object.values(courseThemeNames));
+
+/**
+ * 테마 값을 코스 API가 받는 콘셉트 이름으로 맞춥니다.
+ *
+ * 회원 프로필은 테마를 이름(예: 로맨틱)으로 주지만, 예전 응답의 코드(예: ROMANTIC)도 이름으로 바꿉니다.
+ * @param value 테마 이름 또는 코드
+ * @returns 지원하지 않는 값이면 `undefined`
+ */
+export function toCourseThemeName(value: string): string | undefined {
+  if (courseThemeNameSet.has(value)) return value;
+  return Object.hasOwn(courseThemeNames, value)
+    ? courseThemeNames[value as PreferredTheme]
+    : undefined;
+}
+
 /** 추천 코스 조회에 함께 보낼 수 있는 콘셉트 최대 개수입니다. */
 export const MAX_RECOMMENDATION_THEMES = 2;
 

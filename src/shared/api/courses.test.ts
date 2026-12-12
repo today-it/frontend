@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { getPopularCourses, getRecommendedCourses, likeCourse } from './courses';
+import { getPopularCourses, getRecommendedCourses, likeCourse, toCourseThemeName } from './courses';
 
 const region = {
   sidoCode: '11',
@@ -136,5 +136,14 @@ describe('코스 API', () => {
       'https://api.test/api/v1/courses/7/like',
       expect.objectContaining({ method: 'POST' }),
     );
+  });
+});
+
+describe('테마 이름 변환', () => {
+  it('이름은 그대로, 예전 코드는 이름으로 바꾸고, 모르는 값은 버린다', () => {
+    expect(toCourseThemeName('로맨틱')).toBe('로맨틱');
+    expect(toCourseThemeName('NATURE_FRIENDLY')).toBe('자연친화적');
+    expect(toCourseThemeName('toString')).toBeUndefined();
+    expect(toCourseThemeName('없는테마')).toBeUndefined();
   });
 });

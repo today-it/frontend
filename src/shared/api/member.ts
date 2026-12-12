@@ -38,12 +38,16 @@ export async function updateMemberProfile(update: MemberProfileUpdate): Promise<
 
 export const memberProfileSchema = z.object({
   memberId: z.string(),
-  email: z.string(),
+  /** 일반 가입 회원의 이메일. 구글·카카오 회원은 `null`이고, 스펙상 필수 필드가 아닙니다. */
+  email: z.string().nullable().optional(),
   nickname: z.string(),
-  profileImage: z.string().nullable(),
+  /** 기본 이미지를 쓰면 `null`입니다. */
+  profileImage: z.string().nullable().optional(),
   preferredRegions: z.array(z.object({ sidoCode: z.string(), sigunguCode: z.string() })),
-  preferredThemes: z.array(preferredThemeSchema),
-  updatedAt: z.string().nullable(),
+  /** 선호 테마 이름 목록 (예: 로맨틱). 코스 콘셉트와 같은 이름을 씁니다. */
+  preferredThemes: z.array(z.string()),
+  /** 회원 정보를 수정한 적이 없으면 `null`입니다. */
+  updatedAt: z.string().nullable().optional(),
 });
 
 export type MemberProfile = z.infer<typeof memberProfileSchema>;

@@ -2,12 +2,12 @@ import {
   type CourseCardPlaceResponse,
   type CourseCardResponse,
   type CourseRegionResponse,
-  courseThemeNames,
   MAX_RECOMMENDATION_THEMES,
   type MemberProfile,
   type PlaceCategory,
   type RecommendedCourseResponse,
   type RecommendedCoursesParams,
+  toCourseThemeName,
 } from '@/shared/api';
 
 import type { CoursePlace, CourseSummary } from './course';
@@ -135,7 +135,7 @@ export function hasCoursePreference(
 /**
  * 회원 취향으로 추천 코스 조회 조건을 만듭니다.
  *
- * 지역은 첫 번째 선호 지역의 시·도+시·군·구 5자리 코드, 콘셉트는 API가 받는 이름으로 바꿔 최대 2개까지 보냅니다.
+ * 지역은 첫 번째 선호 지역의 시·도+시·군·구 5자리 코드, 테마는 코스 API가 받는 이름만 골라 최대 2개까지 보냅니다.
  * 소요 시간과 이동수단은 회원 취향에 없어서 보내지 않습니다.
  * @param profile 회원 프로필
  */
@@ -143,9 +143,13 @@ export function getCourseRecommendationParams(
   profile: Pick<MemberProfile, 'preferredRegions' | 'preferredThemes'>,
 ): RecommendedCoursesParams {
   const [region] = profile.preferredRegions;
-  const themes = [...new Set(profile.preferredThemes)]
-    .map((theme) => courseThemeNames[theme])
-    .slice(0, MAX_RECOMMENDATION_THEMES);
+  const themes = [
+    ...new Set(
+      profile.preferredThemes
+        .map(toCourseThemeName)
+        .filter((theme): theme is string => theme !== undefined),
+    ),
+  ].slice(0, MAX_RECOMMENDATION_THEMES);
 
   return {
     ...(region ? { region: `${region.sidoCode}${region.sigunguCode}` } : {}),

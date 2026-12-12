@@ -18,6 +18,7 @@ export {
   recommendedCourseSchema,
   type RecommendedCoursesParams,
   type RecommendedCoursesResponse,
+  toCourseThemeName,
 } from './courses';
 export {
   getMemberProfile,

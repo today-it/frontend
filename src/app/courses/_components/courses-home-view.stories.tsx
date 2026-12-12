@@ -243,7 +243,7 @@ const storyProfile: MemberProfile = {
   nickname: sessionMember.nickname,
   profileImage: null,
   preferredRegions: [{ sidoCode: '11', sigunguCode: '200' }],
-  preferredThemes: ['COZY'],
+  preferredThemes: ['아늑함'],
   updatedAt: null,
 };
 
