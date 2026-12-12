@@ -152,10 +152,11 @@ export function useOriginAddressSearch(placeId: string, input: string, composing
   }, [composing, query, search]);
 
   const current = state.query === query ? state : null;
+  const pendingStatus = query.length < ORIGIN_ADDRESS_AUTO_SEARCH_MIN_LENGTH ? 'idle' : 'loading';
 
   return {
     query,
-    status: !valid ? 'idle' : (current?.status ?? 'loading'),
+    status: !valid ? 'idle' : (current?.status ?? pendingStatus),
     results: current?.results ?? [],
     message: current?.status === 'error' ? current.message : '',
     submit,
