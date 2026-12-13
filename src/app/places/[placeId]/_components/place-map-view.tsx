@@ -255,6 +255,8 @@ export function PlaceMapView({ place, screen, routeState: initialRouteState }: P
     window.history.pushState(null, '', `?${params.toString()}`);
   }
 
+  // 일반 지도는 드래그한 위치를 SDK가 유지하고 길찾기에서만 출발지 선택용 좌표를 저장한다.
+  const center = !isDirections ? routeState.destination : isPickingOrigin ? pickCenter : mapCenter;
   const panOffset = useMemo(() => (isDirections ? undefined : { x: -240, y: 0 }), [isDirections]);
 
   return (
@@ -262,7 +264,7 @@ export function PlaceMapView({ place, screen, routeState: initialRouteState }: P
       <TopHeader navigation="none" showSearchArea={false} />
       <main className="relative h-[calc(100dvh-var(--spacing-header-height))] min-h-[360px] w-full">
         <KakaoMap
-          center={isPickingOrigin ? pickCenter : mapCenter}
+          center={center}
           className="h-full !min-h-0 w-full rounded-none"
           label={
             isPickingOrigin
@@ -272,7 +274,7 @@ export function PlaceMapView({ place, screen, routeState: initialRouteState }: P
                 : `${place.name} 지도`
           }
           markers={markers}
-          onCenterChange={handleMapCenterChange}
+          onCenterChange={isDirections ? handleMapCenterChange : undefined}
           panOffset={panOffset}
           routePath={routePath}
           routeSegments={mapRouteSegments}

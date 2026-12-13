@@ -278,21 +278,34 @@ export function useKakaoMap({
     };
   }, [attempt]);
 
+  const offsetX = panOffset?.x ?? 0;
+  const offsetY = panOffset?.y ?? 0;
+
+  // 마커와 경로를 다시 그릴 때 사용자가 이동한 지도 중심을 덮어쓰지 않는다.
   useEffect(() => {
     const map = mapRef.current;
     const maps = mapsRef.current;
     if (status !== 'ready' || !map || !maps) return;
 
     map.setCenter(new maps.LatLng(center.latitude, center.longitude));
-    // 드래그 등으로 center만 바뀔 때 사용자의 현재 확대 단계를 유지하도록 level prop이 바뀔 때만 적용한다.
-    if (levelRef.current !== level) {
-      map.setLevel(level);
-      setZoomLevel(level);
-      levelRef.current = level;
+    if ((offsetX !== 0 || offsetY !== 0) && window.innerWidth >= 640) {
+      map.panBy?.(offsetX, offsetY);
     }
-    if (panOffset && (panOffset.x !== 0 || panOffset.y !== 0) && window.innerWidth >= 640) {
-      map.panBy?.(panOffset.x, panOffset.y);
-    }
+  }, [center.latitude, center.longitude, offsetX, offsetY, status]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (status !== 'ready' || !map || levelRef.current === level) return;
+    map.setLevel(level);
+    setZoomLevel(level);
+    levelRef.current = level;
+  }, [level, status]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    const maps = mapsRef.current;
+    if (status !== 'ready' || !map || !maps) return;
+
     mapMarkersRef.current.forEach((marker) => marker.setMap(null));
     mapMarkersRef.current = markers.map((marker) => {
       const position = new maps.LatLng(marker.latitude, marker.longitude);
@@ -400,16 +413,7 @@ export function useKakaoMap({
       mapPolylinesRef.current.forEach((polyline) => polyline.setMap(null));
       mapPolylinesRef.current = [];
     };
-  }, [
-    center.latitude,
-    center.longitude,
-    level,
-    markers,
-    panOffset,
-    routePath,
-    routeSegments,
-    status,
-  ]);
+  }, [markers, routePath, routeSegments, status]);
 
   const retry = useCallback(() => {
     setStatus('loading');
