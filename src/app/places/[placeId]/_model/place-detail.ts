@@ -22,7 +22,6 @@ export interface PlaceDetail {
   description: string;
   photoCount: number;
   photos?: string[];
-  mapImageSrc?: string;
   location: { latitude: number; longitude: number };
   hours: string | null;
   phone: string | null;
@@ -88,7 +87,6 @@ export function filterPlaceMenus(menus: readonly PlaceMenu[], category: MenuCate
 export const placeDetailWithImagesFixture: PlaceDetail = {
   ...placeDetailFixture,
   photos: ['/images/place-detail/hero.png'],
-  mapImageSrc: '/images/place-detail/map.png',
   menus: placeDetailFixture.menus.map((menu) => ({
     ...menu,
     imageSrc: `/images/place-detail/${menu.id}.png`,
