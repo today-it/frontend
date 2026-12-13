@@ -36,7 +36,7 @@ export function useOriginAddressSearch(placeId: string, input: string, composing
   const valid = originAddressQuerySchema.safeParse(query).success && !composing;
   const [state, setState] = useState<SearchState>(IDLE_STATE);
   const cache = useRef(new Map<string, OriginAddress[]>());
-  const failedQuery = useRef<string | null>(null);
+  const lastFailure = useRef<SearchState | null>(null);
   const request = useRef<{ query: string; controller: AbortController } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const previousPlaceId = useRef(placeId);
@@ -84,17 +84,18 @@ export function useOriginAddressSearch(placeId: string, input: string, composing
         if (controller.signal.aborted || request.current?.controller !== controller) return;
 
         cache.current.set(nextQuery, results);
-        failedQuery.current = null;
+        lastFailure.current = null;
         setState({ query: nextQuery, status: 'ready', results, message: '' });
       } catch {
         if (controller.signal.aborted || request.current?.controller !== controller) return;
-        failedQuery.current = nextQuery;
-        setState({
+        const failure: SearchState = {
           query: nextQuery,
           status: 'error',
           results: [],
           message,
-        });
+        };
+        lastFailure.current = failure;
+        setState(failure);
       } finally {
         if (request.current?.controller === controller) request.current = null;
       }
@@ -106,7 +107,7 @@ export function useOriginAddressSearch(placeId: string, input: string, composing
     if (previousPlaceId.current !== placeId) {
       previousPlaceId.current = placeId;
       cache.current.clear();
-      failedQuery.current = null;
+      lastFailure.current = null;
       setState(IDLE_STATE);
     }
 
@@ -123,7 +124,11 @@ export function useOriginAddressSearch(placeId: string, input: string, composing
       request.current = null;
     }
     // 실패한 동일 검색어는 자동 재요청하지 않고 수동 재시도만 허용한다.
-    if (!valid || failedQuery.current === query) return;
+    if (!valid) return;
+    if (lastFailure.current?.query === query) {
+      setState(lastFailure.current);
+      return;
+    }
 
     if (cache.current.has(query)) {
       setState({

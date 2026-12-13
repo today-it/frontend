@@ -152,6 +152,7 @@ export const AutoSearchAndSessionCache: Story = {
     await userEvent.type(input, '서울');
     await new Promise((resolve) => setTimeout(resolve, 650));
     await expect(window.fetch).not.toHaveBeenCalled();
+    await expect(canvas.getByRole('status')).toHaveTextContent('Enter로 검색하거나');
     await userEvent.type(input, '  종로구');
     await canvas.findByRole('option', { name: addresses[0].label });
     await expect(window.fetch).toHaveBeenCalledOnce();
@@ -166,5 +167,38 @@ export const AutoSearchAndSessionCache: Story = {
     await expect(window.fetch).toHaveBeenCalledOnce();
     await userEvent.type(input, ' 새주소');
     await expect(canvas.queryByRole('listbox')).not.toBeInTheDocument();
+  },
+};
+
+export const ReturnToFailedQuery: Story = {
+  beforeEach: () => {
+    const original = window.fetch;
+    let attempts = 0;
+    window.fetch = fn(async (url: RequestInfo | URL) => {
+      const query = new URL(String(url), window.location.origin).searchParams.get('query');
+      if (query === '강남역') await new Promise((resolve) => setTimeout(resolve, 800));
+      if (++attempts === 1) return new Response(null, { status: 503 });
+      return Response.json({ results: addresses });
+    });
+    return () => {
+      window.fetch = original;
+    };
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const input = canvas.getByRole('combobox');
+    await userEvent.type(input, '서울역{Enter}');
+    const message = '주소 검색을 준비 중입니다. 잠시 후 다시 시도해주세요.';
+    await canvas.findByText(message);
+    await userEvent.clear(input);
+    await userEvent.type(input, '강남역{Enter}');
+    await expect(canvas.getByRole('status')).toHaveTextContent('주소 검색 중');
+    await userEvent.clear(input);
+    await userEvent.type(input, '서울역');
+    await canvas.findByText(message);
+    await expect(window.fetch).toHaveBeenCalledTimes(2);
+    await userEvent.click(canvas.getByRole('button', { name: '다시 시도' }));
+    await canvas.findByRole('option', { name: addresses[0].label });
+    await expect(window.fetch).toHaveBeenCalledTimes(3);
   },
 };

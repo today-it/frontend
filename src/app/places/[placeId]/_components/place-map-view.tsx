@@ -133,15 +133,6 @@ export function PlaceMapView({ place, screen, routeState: initialRouteState }: P
   const [isPickingOrigin, setIsPickingOrigin] = useState(false);
   const [mapCenter, setMapCenter] = useState(routeState.destination);
   const [pickCenter, setPickCenter] = useState(routeState.destination);
-  const [routeResults, setRouteResults] = useState<{
-    key: string;
-    modes: Partial<Record<PlaceMapTransport, DirectionsPathResponse>>;
-  } | null>(null);
-  const [routeErrors, setRouteErrors] = useState<{
-    key: string;
-    modes: Partial<Record<PlaceMapTransport, true>>;
-  } | null>(null);
-  const [routeAttempt, setRouteAttempt] = useState(0);
   const hasSelectedOrigin = routeState.origin !== null;
   const origin = routeState.origin ?? currentOrigin;
   const originStatus = hasSelectedOrigin ? 'ready' : currentStatus;
@@ -181,45 +172,29 @@ export function PlaceMapView({ place, screen, routeState: initialRouteState }: P
     routeState.destination,
     routeState.originLabel,
   ]);
-  const originLatitude = origin?.latitude;
-  const originLongitude = origin?.longitude;
-  const { latitude: destinationLatitude, longitude: destinationLongitude } = routeState.destination;
-  const routeRequestKey =
-    isDirections && !isPickingOrigin && origin
-      ? [
-          place.id,
-          originLatitude,
-          originLongitude,
-          destinationLatitude,
-          destinationLongitude,
-          routeAttempt,
-        ].join(':')
-      : null;
-  const currentRouteResults =
-    routeRequestKey !== null && routeResults?.key === routeRequestKey ? routeResults.modes : {};
-  const routePath = currentRouteResults[routeState.transport]?.path ?? EMPTY_ROUTE_PATH;
+  const routeOrigin = isDirections && !isPickingOrigin ? origin : null;
+  const walking = useTransportRoute(place.id, routeOrigin, routeState.destination, 'walking');
+  const transit = useTransportRoute(place.id, routeOrigin, routeState.destination, 'transit');
+  const driving = useTransportRoute(place.id, routeOrigin, routeState.destination, 'driving');
+  const selectedRoute = { walking, transit, driving }[routeState.transport];
+  const routePath = selectedRoute.result?.path ?? EMPTY_ROUTE_PATH;
   const routeDurations = {
-    walking: currentRouteResults.walking?.durationSeconds,
-    transit: currentRouteResults.transit?.durationSeconds,
-    driving: currentRouteResults.driving?.durationSeconds,
+    walking: walking.result?.durationSeconds,
+    transit: transit.result?.durationSeconds,
+    driving: driving.result?.durationSeconds,
   };
   const mapRouteSegments = useMemo<KakaoMapRouteSegment[] | undefined>(
     () =>
       routeState.transport === 'transit'
-        ? currentRouteResults.transit?.segments.map(({ type, path }) => ({
+        ? transit.result?.segments.map(({ type, path }) => ({
             path,
             strokeColor: TRANSIT_STEP_COLORS[type],
           }))
         : undefined,
-    [currentRouteResults.transit?.segments, routeState.transport],
+    [transit.result?.segments, routeState.transport],
   );
-  const routeStatus = !routeRequestKey
-    ? 'idle'
-    : routeErrors?.key === routeRequestKey && routeErrors.modes[routeState.transport]
-      ? 'error'
-      : currentRouteResults[routeState.transport]
-        ? 'ready'
-        : 'loading';
+  const routeStatus = selectedRoute.status;
+
   useEffect(() => {
     if (!isDirections || hasSelectedOrigin) return;
     let active = true;
@@ -250,62 +225,6 @@ export function PlaceMapView({ place, screen, routeState: initialRouteState }: P
       window.clearTimeout(requestId);
     };
   }, [isDirections, hasSelectedOrigin]);
-
-  useEffect(() => {
-    if (!routeRequestKey || originLatitude === undefined || originLongitude === undefined) return;
-
-    const controller = new AbortController();
-    const transports: PlaceMapTransport[] = ['walking', 'transit', 'driving'];
-
-    transports.forEach((transport) => {
-      const query = new URLSearchParams({
-        transport,
-        originLatitude: String(originLatitude),
-        originLongitude: String(originLongitude),
-        destinationLatitude: String(destinationLatitude),
-        destinationLongitude: String(destinationLongitude),
-      });
-
-      fetch(`/places/${encodeURIComponent(place.id)}/directions/path?${query}`, {
-        signal: controller.signal,
-      })
-        .then(async (response) => {
-          const result: unknown = await response.json();
-          if (!response.ok || !isDirectionsPathResponse(result)) {
-            throw new Error('경로를 불러오지 못했습니다.');
-          }
-          return result;
-        })
-        .then((result) => {
-          setRouteResults((current) => ({
-            key: routeRequestKey,
-            modes: {
-              ...(current?.key === routeRequestKey ? current.modes : {}),
-              [transport]: result,
-            },
-          }));
-        })
-        .catch(() => {
-          if (controller.signal.aborted) return;
-          setRouteErrors((current) => ({
-            key: routeRequestKey,
-            modes: {
-              ...(current?.key === routeRequestKey ? current.modes : {}),
-              [transport]: true,
-            },
-          }));
-        });
-    });
-
-    return () => controller.abort();
-  }, [
-    originLatitude,
-    originLongitude,
-    destinationLatitude,
-    destinationLongitude,
-    place.id,
-    routeRequestKey,
-  ]);
 
   function startMapPick() {
     setPickCenter(mapCenter);
@@ -379,7 +298,7 @@ export function PlaceMapView({ place, screen, routeState: initialRouteState }: P
             <p>경로를 불러오지 못했어요.</p>
             <button
               className="shrink-0 font-medium text-text-brand underline underline-offset-2"
-              onClick={() => setRouteAttempt((current) => current + 1)}
+              onClick={selectedRoute.retry}
               type="button"
             >
               다시 시도
@@ -428,6 +347,60 @@ export function PlaceMapView({ place, screen, routeState: initialRouteState }: P
       </main>
     </div>
   );
+}
+
+// 이동수단별로 요청과 재시도를 분리해 다른 경로의 결과와 진행 중인 요청을 유지한다.
+function useTransportRoute(
+  placeId: string,
+  origin: KakaoMapPosition | null,
+  destination: KakaoMapPosition,
+  transport: PlaceMapTransport,
+) {
+  const [attempt, setAttempt] = useState(0);
+  const [response, setResponse] = useState<{
+    url: string;
+    attempt: number;
+    result: DirectionsPathResponse | null;
+  } | null>(null);
+
+  const query =
+    origin &&
+    new URLSearchParams({
+      transport,
+      originLatitude: String(origin.latitude),
+      originLongitude: String(origin.longitude),
+      destinationLatitude: String(destination.latitude),
+      destinationLongitude: String(destination.longitude),
+    });
+  const url = query && `/places/${encodeURIComponent(placeId)}/directions/path?${query}`;
+
+  useEffect(() => {
+    if (!url) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+
+    async function load(requestUrl: string) {
+      try {
+        const res = await fetch(requestUrl, { signal });
+        const result: unknown = await res.json();
+        if (!res.ok || !isDirectionsPathResponse(result))
+          throw new Error('경로를 불러오지 못했습니다.');
+        if (!signal.aborted) setResponse({ url: requestUrl, attempt, result });
+      } catch {
+        if (!signal.aborted) setResponse({ url: requestUrl, attempt, result: null });
+      }
+    }
+
+    void load(url);
+    return () => controller.abort();
+  }, [url, attempt]);
+
+  const current = response?.url === url && response?.attempt === attempt ? response : null;
+  return {
+    status: !url ? 'idle' : !current ? 'loading' : current.result ? 'ready' : 'error',
+    result: current?.result,
+    retry: () => setAttempt((value) => value + 1),
+  };
 }
 
 /**
@@ -691,7 +664,7 @@ function RouteLocation({ label, value }: RouteLocationProps) {
         label === '도착' ? 'bg-surface-subtle' : 'bg-surface-default'
       }`}
     >
-      <span className="text-caption-c2 font-medium text-text-tertiary">{label}</span>
+      <span className="text-caption-c2 font-medium text-text-secondary">{label}</span>
       <p
         aria-live={label === '출발' ? 'polite' : undefined}
         className="text-body-b2 leading-[24px] break-words text-text-primary"

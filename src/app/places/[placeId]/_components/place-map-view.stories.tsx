@@ -49,3 +49,41 @@ export const SwitchTransport: StoryObj<typeof meta> = {
     await expect(window.fetch).toHaveBeenCalledTimes(3);
   },
 };
+
+export const RetryFailedTransport: StoryObj<typeof meta> = {
+  render: SwitchTransport.render,
+  beforeEach: () => {
+    let attempts = 0;
+    const requests = spyOn(window, 'fetch').mockImplementation(async (url) => {
+      const transport = new URL(String(url), window.location.origin).searchParams.get('transport');
+      if (transport === 'driving') {
+        if (++attempts === 1) return Response.json({}, { status: 503 });
+        await new Promise((resolve) => setTimeout(resolve, 400));
+      }
+      const durationSeconds = transport === 'walking' ? 1200 : transport === 'transit' ? 900 : 600;
+      return Response.json({ path: [origin, destination], segments: [], durationSeconds });
+    });
+    return () => {
+      requests.mockRestore();
+      useSearchParams.mockReset();
+    };
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole('button', { name: /도보.*20분/ });
+    await canvas.findByRole('button', { name: /대중교통.*15분/ });
+    await userEvent.click(canvas.getByRole('button', { name: /자동차/ }));
+    await userEvent.click(await canvas.findByRole('button', { name: '다시 시도' }));
+    await expect(canvas.getByText('경로를 불러오는 중이에요.')).toBeInTheDocument();
+    await expect(canvas.getByRole('button', { name: /도보.*20분/ })).toBeInTheDocument();
+    await expect(canvas.getByRole('button', { name: /대중교통.*15분/ })).toBeInTheDocument();
+    await expect(window.fetch).toHaveBeenCalledTimes(4);
+    await expect(window.fetch).toHaveBeenLastCalledWith(
+      expect.stringContaining('transport=driving'),
+      expect.anything(),
+    );
+    await canvas.findByRole('button', { name: /자동차.*10분/ });
+    await expect(canvas.queryByText('경로를 불러오지 못했어요.')).not.toBeInTheDocument();
+    await expect(canvas.queryByRole('button', { name: '다시 시도' })).not.toBeInTheDocument();
+  },
+};
