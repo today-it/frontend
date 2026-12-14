@@ -6,6 +6,7 @@ import { ButtonLink } from '@/shared/ui';
 
 import { CoursesTopHeader } from '../_components/courses-top-header';
 import { findCourseFixture } from '../_model/courses.fixtures';
+import { getPlaceDistricts } from './_api/place-district';
 import { CourseDetailHeader } from './_components/course-detail-header';
 import { CourseDetailView } from './_components/course-detail-view';
 import { mapCourseDetail } from './_model/course-detail';
@@ -53,7 +54,8 @@ export default async function CourseDetailPage({
     notFound();
   }
 
-  const course = mapCourseDetail(detail);
+  const districts = await getPlaceDistricts(detail.places);
+  const course = mapCourseDetail(detail, districts);
 
   return (
     <>

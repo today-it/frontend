@@ -156,7 +156,7 @@ export const courseDetailSchema = z.object({
   authorProfileImageUrl: z.string().nullable(),
   startAt: z.string().nullable(),
   endAt: z.string().nullable(),
-  /** 코스 단위 이동 수단입니다. 장소 사이 구간마다 따로 주지는 않습니다. */
+  /** 코스 단위 이동수단입니다. 장소 사이 구간마다 따로 주지는 않습니다. */
   transport: courseTransportSchema.nullable(),
   status: z.enum(['DRAFT', 'ACTIVE', 'DELETED']),
   visibility: z.enum(['PUBLIC', 'PRIVATE']),

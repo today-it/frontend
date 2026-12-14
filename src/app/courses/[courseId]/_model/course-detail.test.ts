@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { CourseDetailResponse } from '@/shared/api';
 
-import { formatCourseDuration, mapCourseDetail } from './course-detail';
+import { mapCourseDetail } from './course-detail';
 
 const response: CourseDetailResponse = {
   courseId: 2,
@@ -39,20 +39,6 @@ const response: CourseDetailResponse = {
   updatedAt: null,
 };
 
-describe('formatCourseDuration', () => {
-  it('시간과 분을 함께 표시한다', () => {
-    expect(formatCourseDuration(330)).toBe('5시간 30분');
-  });
-
-  it('분이 0이면 시간만 표시한다', () => {
-    expect(formatCourseDuration(240)).toBe('4시간');
-  });
-
-  it('한 시간 미만이면 분만 표시한다', () => {
-    expect(formatCourseDuration(45)).toBe('45분');
-  });
-});
-
 describe('mapCourseDetail', () => {
   it('화면에서 쓰는 코스 정보로 바꾼다', () => {
     const course = mapCourseDetail(response);
@@ -85,6 +71,55 @@ describe('mapCourseDetail', () => {
     const course = mapCourseDetail({ ...response, updatedAt: '2026-11-12T09:00:00' });
 
     expect(course.publishedAt).toBe('2026.11.12');
+  });
+
+  it('좌표로 조회한 지역 이름이 있으면 그 값을 쓴다', () => {
+    const course = mapCourseDetail(response, ['종로구 안국동']);
+
+    expect(course.places[0].district).toBe('종로구 안국동');
+  });
+
+  it('좌표로 조회한 지역 이름이 없으면 주소에서 구를 꺼낸다', () => {
+    const course = mapCourseDetail(response, [null]);
+
+    expect(course.places[0].district).toBe('종로구');
+  });
+
+  it('응답 순서와 무관하게 order대로 장소를 정렬한다', () => {
+    const [first] = response.places;
+    const course = mapCourseDetail({
+      ...response,
+      places: [
+        { ...first, coursePlaceId: 22, name: '세 번째', order: 2 },
+        { ...first, coursePlaceId: 21, name: '첫 번째', order: 0 },
+        { ...first, coursePlaceId: 23, name: '두 번째', order: 1 },
+      ],
+    });
+
+    expect(course.places.map((place) => place.name)).toEqual(['첫 번째', '두 번째', '세 번째']);
+  });
+
+  it('정렬한 뒤에도 좌표로 조회한 지역 이름을 제자리에 붙인다', () => {
+    const [first] = response.places;
+    const course = mapCourseDetail(
+      {
+        ...response,
+        places: [
+          { ...first, coursePlaceId: 22, name: '나중', order: 1 },
+          { ...first, coursePlaceId: 21, name: '먼저', order: 0 },
+        ],
+      },
+      ['종로구 가회동', '종로구 삼청동'],
+    );
+
+    expect(course.places.map((place) => [place.name, place.district])).toEqual([
+      ['먼저', '종로구 삼청동'],
+      ['나중', '종로구 가회동'],
+    ]);
+  });
+
+  it('코스 소개가 빈 문자열이면 비워 둔다', () => {
+    expect(mapCourseDetail({ ...response, courseSummary: '   ' }).summary).toBeNull();
   });
 
   it('비공개 코스를 표시한다', () => {

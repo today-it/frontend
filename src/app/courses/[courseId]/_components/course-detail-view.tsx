@@ -18,8 +18,10 @@ import {
   useToast,
 } from '@/shared/ui';
 
-import { type CourseDetail, formatCourseDuration } from '../_model/course-detail';
+import { formatCourseDuration } from '../../_model/course-response';
+import { type CourseDetail, formatCourseLegLabel } from '../_model/course-detail';
 import { useCourseInteractions } from '../_model/use-course-interactions';
+import { type CourseLeg, useCourseLegs } from '../_model/use-course-legs';
 
 export interface CourseDetailViewProps {
   course: CourseDetail;
@@ -61,6 +63,7 @@ function CourseDetailContent({ course }: CourseDetailViewProps) {
     [course.places],
   );
   const mapCenter = mapMarkers[0] ?? null;
+  const legs = useCourseLegs(course.places, course.transport);
   const summaryLine = [
     course.region,
     course.publishedAt,
@@ -106,10 +109,10 @@ function CourseDetailContent({ course }: CourseDetailViewProps) {
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-[1488px] flex-col gap-40 px-24 pt-48 pb-96">
-      <header className="flex min-w-0 flex-col gap-12" data-slot="course-detail-header">
+    <main className="mx-auto flex w-full max-w-[calc(var(--spacing-header-width)+48px)] flex-col gap-48 px-24 pt-48 pb-96">
+      <div className="flex min-w-0 flex-col gap-16" data-slot="course-detail-header">
         <div className="flex flex-wrap items-start justify-between gap-16">
-          <h1 className="min-w-0 text-heading-h2 break-keep text-text-primary">{course.title}</h1>
+          <h1 className="min-w-0 text-heading-h1 break-keep text-text-primary">{course.title}</h1>
           <div className="flex items-center gap-12" ref={actionsRef}>
             <Button icon="navigation" size="md" variant="cta">
               길찾기
@@ -153,15 +156,15 @@ function CourseDetailContent({ course }: CourseDetailViewProps) {
             ) : null}
           </div>
         </div>
-        <div className="flex items-center gap-8">
+        <div className="flex items-center gap-12">
           <Avatar
             alt={`${course.authorName} 프로필 이미지`}
             size="sm"
             src={course.authorImageSrc ?? undefined}
           />
-          <span className="text-body-b3 text-text-secondary">{course.authorName}</span>
+          <span className="text-body-b2 text-text-primary">{course.authorName}</span>
         </div>
-        {summaryLine ? <p className="text-caption-c1 text-text-tertiary">{summaryLine}</p> : null}
+        {summaryLine ? <p className="text-body-b3 text-text-secondary">{summaryLine}</p> : null}
         {course.isPrivate || course.concepts.length > 0 ? (
           <div className="flex flex-wrap gap-8">
             {course.isPrivate ? <Tag>비공개</Tag> : null}
@@ -170,11 +173,11 @@ function CourseDetailContent({ course }: CourseDetailViewProps) {
             ))}
           </div>
         ) : null}
-      </header>
+      </div>
 
       {mapCenter ? (
         <KakaoMap
-          className="h-[440px] w-full rounded-2xl"
+          className="h-[560px] w-full rounded-2xl"
           center={mapCenter}
           label={`${course.title} 지도`}
           markers={mapMarkers}
@@ -182,27 +185,28 @@ function CourseDetailContent({ course }: CourseDetailViewProps) {
         />
       ) : null}
 
-      <div className="grid min-w-0 items-start gap-40 xl:grid-cols-[minmax(0,1fr)_460px]">
-        <div className="flex min-w-0 flex-col gap-24">
-          <section aria-labelledby="course-summary" className="flex flex-col gap-16">
-            <h2 className="text-heading-h3 text-text-primary" id="course-summary">
+      <div className="grid min-w-0 items-start gap-32 xl:grid-cols-[minmax(0,1fr)_460px]">
+        <div className="flex min-w-0 flex-col gap-32">
+          <section aria-labelledby="course-summary" className="flex flex-col gap-24">
+            <h2 className="text-heading-h2 text-text-primary" id="course-summary">
               코스 소개
             </h2>
-            <p className="text-body-b3 whitespace-pre-line text-text-secondary">
+            <p className="text-body-b1 whitespace-pre-line text-text-secondary">
               {course.summary ?? '등록된 코스 소개가 없어요.'}
             </p>
           </section>
           {course.notices.length > 0 ? (
             <>
               <Divider />
-              <section aria-labelledby="course-notices" className="flex flex-col gap-16">
-                <h2 className="text-heading-h3 text-text-primary" id="course-notices">
+              <section aria-labelledby="course-notices" className="flex flex-col gap-24">
+                <h2 className="text-heading-h2 text-text-primary" id="course-notices">
                   유의사항
                 </h2>
                 <ul className="flex flex-col gap-8">
-                  {course.notices.map((notice) => (
-                    <li className="text-body-b3 text-text-secondary" key={notice}>
-                      · {notice}
+                  {course.notices.map((notice, index) => (
+                    <li className="text-body-b1 text-text-secondary" key={index}>
+                      <span aria-hidden="true">· </span>
+                      {notice}
                     </li>
                   ))}
                 </ul>
@@ -216,46 +220,45 @@ function CourseDetailContent({ course }: CourseDetailViewProps) {
             <h2 className="text-heading-h3 text-text-primary" id="course-places">
               방문 순서
             </h2>
-            <span className="text-caption-c2 text-text-tertiary">{placesLine}</span>
+            <span className="text-caption-c2 text-text-muted">{placesLine}</span>
           </div>
-          <ol className="flex flex-col gap-12">
+          <ol className="flex flex-col">
             {course.places.map((place, index) => (
               <li key={place.id}>
+                {index > 0 ? <CourseRouteLeg leg={legs[index - 1]} /> : null}
                 <Link
-                  className="flex items-center gap-16 rounded-2xl border border-border-default bg-surface-default p-12 outline-none hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-border-active"
+                  className="flex items-center gap-16 rounded-xl border border-border-default bg-surface-default p-16 outline-none hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-border-active"
                   href={`/places/${place.placeId}`}
                 >
                   <span
                     aria-hidden="true"
-                    className="flex size-28 shrink-0 items-center justify-center rounded-full bg-surface-cta text-caption-c2 text-text-inverse"
+                    className="flex size-32 shrink-0 items-center justify-center rounded-full bg-surface-cta text-caption-c1 text-text-inverse"
                   >
                     {index + 1}
                   </span>
-                  <span className="relative size-64 shrink-0 overflow-hidden rounded-lg bg-surface-subtle">
+                  <span className="relative size-[80px] shrink-0 overflow-hidden rounded-lg bg-surface-placeholder">
                     {place.imageSrc ? (
                       <Image
                         alt=""
                         className="object-cover"
                         fill
-                        sizes="64px"
+                        sizes="80px"
                         src={place.imageSrc}
                       />
                     ) : null}
                   </span>
-                  <span className="flex min-w-0 flex-1 flex-col gap-2">
-                    <span className="truncate text-body-b3 font-semibold text-text-primary">
-                      {place.name}
-                    </span>
-                    <span className="truncate text-caption-c2 text-text-tertiary">
+                  <span className="flex min-w-0 flex-1 flex-col gap-4">
+                    <span className="truncate text-body-b2 text-text-primary">{place.name}</span>
+                    <span className="truncate text-caption-c2 text-text-muted">
                       {[place.category, place.district].filter(Boolean).join(' · ')}
                     </span>
                     {place.stayMinutes ? (
-                      <span className="text-caption-c2 text-text-tertiary">
+                      <span className="text-caption-c2 text-text-secondary">
                         체류 {place.stayMinutes}분
                       </span>
                     ) : null}
                   </span>
-                  <Icon name="chevron-right" size={20} />
+                  <Icon name="chevron-right" />
                 </Link>
               </li>
             ))}
@@ -263,5 +266,23 @@ function CourseDetailContent({ course }: CourseDetailViewProps) {
         </section>
       </div>
     </main>
+  );
+}
+
+/** 방문 순서에서 앞 장소와 이어지는 구간 행입니다. 이동 시간은 조회를 마친 뒤 붙습니다. */
+function CourseRouteLeg({ leg }: { leg?: CourseLeg }) {
+  const label = leg ? formatCourseLegLabel(leg.transport, leg.durationSeconds) : null;
+
+  return (
+    <div className="flex h-40 items-center gap-16 pl-16" data-slot="course-detail-leg">
+      <span aria-hidden="true" className="flex h-40 w-32 shrink-0 items-center justify-center">
+        <span className="h-full w-2 bg-border-default" />
+      </span>
+      {label ? (
+        <span className="rounded-xl bg-surface-subtle px-12 py-4 text-caption-c2 text-text-secondary">
+          {label}
+        </span>
+      ) : null}
+    </div>
   );
 }

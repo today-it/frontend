@@ -1,6 +1,10 @@
-import type { CourseDetailResponse } from '@/shared/api';
+import type { CourseDetailResponse, CourseTransport } from '@/shared/api';
 
 import { courseConcepts } from '../../_model/course-filters';
+import { coursePlaceCategoryLabels, formatCourseDuration } from '../../_model/course-response';
+
+/** 코스 상세 응답의 카테고리는 문자열이라 코스 홈의 라벨 표를 문자열 키로 읽습니다. */
+const categoryLabels: Record<string, string> = coursePlaceCategoryLabels;
 
 export interface CourseDetailPlace {
   id: number;
@@ -23,6 +27,7 @@ export interface CourseDetail {
   region: string | null;
   publishedAt: string;
   durationMinutes: number | null;
+  transport: CourseTransport | null;
   concepts: string[];
   isWriter: boolean;
   isPrivate: boolean;
@@ -32,25 +37,30 @@ export interface CourseDetail {
   places: CourseDetailPlace[];
 }
 
-const placeCategoryLabels: Record<string, string> = {
-  RESTAURANT: '음식점',
-  CAFE_DESSERT: '카페·디저트',
-  EXHIBITION_MUSEUM: '전시·박물관',
-  PERFORMANCE: '공연',
-  EXPERIENCE: '체험',
-  PLAY_LEISURE: '놀이·레저',
-  NATURE_WALK: '자연·산책',
-  SHOPPING: '쇼핑',
-  LANDMARK_VIEW: '명소·전망',
-};
+/** 코스 이동수단별 경로 API 쿼리 값과 구간 칩에 쓰는 이름입니다. */
+export const courseLegTransports = {
+  WALKING: { query: 'walking', label: '도보' },
+  PUBLIC_TRANSPORT: { query: 'transit', label: '대중교통' },
+  CAR: { query: 'driving', label: '자동차' },
+} as const satisfies Record<CourseTransport, { query: string; label: string }>;
 
-export function formatCourseDuration(minutes: number) {
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
+/**
+ * 장소 사이 구간 칩에 쓸 문구를 만듭니다.
+ *
+ * 이동수단은 코스를 만들 때 정한 값 하나를 모든 구간에 씁니다.
+ * @param transport 코스 이동수단
+ * @param durationSeconds 경로 API가 준 소요 시간
+ * @returns 이동수단이나 소요 시간이 없으면 `null`
+ */
+export function formatCourseLegLabel(
+  transport: CourseTransport | null,
+  durationSeconds: number | null,
+) {
+  if (!transport || durationSeconds === null) return null;
 
-  return [hours > 0 ? `${hours}시간` : '', rest > 0 || hours === 0 ? `${rest}분` : '']
-    .filter(Boolean)
-    .join(' ');
+  const minutes = Math.max(1, Math.round(durationSeconds / 60));
+
+  return `${courseLegTransports[transport].label} ${formatCourseDuration(minutes)}`;
 }
 
 function formatDate(value: string) {
@@ -71,17 +81,32 @@ function getDistrict(address: string) {
   return address.trim().split(/\s+/)[1] ?? '';
 }
 
-export function mapCourseDetail(course: CourseDetailResponse): CourseDetail {
+/**
+ * 코스 상세 응답을 화면에서 쓰는 형태로 바꿉니다.
+ *
+ * @param course 코스 상세 응답
+ * @param districts 좌표로 조회한 `구 동` 목록. 응답의 장소 순서를 따르며, 없는 자리는 주소에서 구만 꺼내 씁니다.
+ */
+export function mapCourseDetail(
+  course: CourseDetailResponse,
+  districts: (string | null)[] = [],
+): CourseDetail {
+  // 응답이 방문 순서대로 내려온다는 보장이 없어 order로 정렬하되, districts를 찾을 응답 순서를 함께 들고 갑니다.
+  const orderedPlaces = course.places
+    .map((place, index) => ({ place, responseIndex: index }))
+    .sort((a, b) => a.place.order - b.place.order);
+
   return {
     id: course.courseId,
     title: course.title ?? '',
-    summary: course.courseSummary,
+    summary: course.courseSummary?.trim() || null,
     authorName: course.authorDisplayName,
     authorImageSrc: course.authorProfileImageUrl,
     region: course.region
       ? [course.region.sidoName, course.region.sigunguName].filter(Boolean).join(' ')
       : null,
     publishedAt: formatDate(course.updatedAt ?? course.createdAt),
+    transport: course.transport,
     durationMinutes: getDurationMinutes(course.startAt, course.endAt),
     concepts: course.themes.map(
       (theme) =>
@@ -92,12 +117,12 @@ export function mapCourseDetail(course: CourseDetailResponse): CourseDetail {
     liked: course.liked,
     scrapped: course.scrapped,
     notices: course.beforeVisit,
-    places: course.places.map((place) => ({
+    places: orderedPlaces.map(({ place, responseIndex }) => ({
       id: place.coursePlaceId,
       placeId: place.placeId,
       name: place.name,
-      category: placeCategoryLabels[place.category] ?? place.category,
-      district: getDistrict(place.address),
+      category: categoryLabels[place.category] ?? place.category,
+      district: districts[responseIndex] ?? getDistrict(place.address),
       latitude: place.latitude,
       longitude: place.longitude,
       stayMinutes: place.stayMinutes,
@@ -117,6 +142,7 @@ export const courseDetailFixture: CourseDetail = {
   region: '서울 성동구',
   publishedAt: '2026.11.12',
   durationMinutes: 330,
+  transport: 'WALKING',
   concepts: ['여유로움', '로맨틱'],
   isWriter: false,
   isPrivate: false,
