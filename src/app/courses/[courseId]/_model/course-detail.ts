@@ -8,6 +8,8 @@ export interface CourseDetailPlace {
   name: string;
   category: string;
   district: string;
+  latitude: number;
+  longitude: number;
   stayMinutes: number | null;
   imageSrc: string | null;
 }
@@ -96,6 +98,8 @@ export function mapCourseDetail(course: CourseDetailResponse): CourseDetail {
       name: place.name,
       category: placeCategoryLabels[place.category] ?? place.category,
       district: getDistrict(place.address),
+      latitude: place.latitude,
+      longitude: place.longitude,
       stayMinutes: place.stayMinutes,
       imageSrc: place.imageUrl,
     })),
@@ -129,6 +133,8 @@ export const courseDetailFixture: CourseDetail = {
       placeId: 11,
       name: '성수동 카페거리',
       district: '성동구',
+      latitude: 37.5447,
+      longitude: 127.0557,
       category: '카페·디저트',
       stayMinutes: 60,
       imageSrc: null,
@@ -138,6 +144,8 @@ export const courseDetailFixture: CourseDetail = {
       placeId: 12,
       name: '대림창고',
       district: '성동구',
+      latitude: 37.5417,
+      longitude: 127.0545,
       category: '전시·박물관',
       stayMinutes: 90,
       imageSrc: null,
@@ -147,6 +155,8 @@ export const courseDetailFixture: CourseDetail = {
       placeId: 13,
       name: '성수연방',
       district: '성동구',
+      latitude: 37.5425,
+      longitude: 127.056,
       category: '쇼핑',
       stayMinutes: 60,
       imageSrc: null,
@@ -156,6 +166,8 @@ export const courseDetailFixture: CourseDetail = {
       placeId: 14,
       name: '서울숲',
       district: '성동구',
+      latitude: 37.5444,
+      longitude: 127.0374,
       category: '자연·산책',
       stayMinutes: 90,
       imageSrc: null,
@@ -165,6 +177,8 @@ export const courseDetailFixture: CourseDetail = {
       placeId: 15,
       name: '한강 뚝섬',
       district: '광진구',
+      latitude: 37.5295,
+      longitude: 127.0697,
       category: '자연·산책',
       stayMinutes: 30,
       imageSrc: null,

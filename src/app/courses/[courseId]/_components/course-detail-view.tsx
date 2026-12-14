@@ -3,7 +3,7 @@
 import { Menu } from '@base-ui/react/menu';
 import Image from 'next/image';
 import Link from 'next/link';
-import { useRef } from 'react';
+import { useMemo, useRef } from 'react';
 
 import {
   Avatar,
@@ -11,6 +11,8 @@ import {
   Divider,
   Icon,
   IconButton,
+  KakaoMap,
+  type KakaoMapPlaceMarker,
   Tag,
   ToastProvider,
   useToast,
@@ -46,6 +48,19 @@ function CourseDetailContent({ course }: CourseDetailViewProps) {
   const durationLabel = course.durationMinutes
     ? formatCourseDuration(course.durationMinutes)
     : null;
+
+  const mapMarkers = useMemo<KakaoMapPlaceMarker[]>(
+    () =>
+      course.places.map((place) => ({
+        id: place.id,
+        title: place.name,
+        latitude: place.latitude,
+        longitude: place.longitude,
+        variant: 'pill',
+      })),
+    [course.places],
+  );
+  const mapCenter = mapMarkers[0] ?? null;
   const summaryLine = [
     course.region,
     course.publishedAt,
@@ -157,12 +172,15 @@ function CourseDetailContent({ course }: CourseDetailViewProps) {
         ) : null}
       </header>
 
-      <div
-        className="flex h-[440px] w-full items-center justify-center rounded-2xl bg-surface-placeholder text-icon-inverse"
-        data-slot="course-detail-map"
-      >
-        <Icon name="map" size={36} tone="inherit" />
-      </div>
+      {mapCenter ? (
+        <KakaoMap
+          className="h-[440px] w-full rounded-2xl"
+          center={mapCenter}
+          label={`${course.title} 지도`}
+          markers={mapMarkers}
+          showZoomControls
+        />
+      ) : null}
 
       <div className="grid min-w-0 items-start gap-40 xl:grid-cols-[minmax(0,1fr)_460px]">
         <div className="flex min-w-0 flex-col gap-24">
