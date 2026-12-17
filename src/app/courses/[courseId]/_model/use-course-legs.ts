@@ -27,17 +27,22 @@ function buildPathUrl(from: CourseDetailPlace, to: CourseDetailPlace, transport:
   return `/places/${encodeURIComponent(to.placeId)}/directions/path?${query}`;
 }
 
+/** 조회에 실패한 이동수단은 `null`로 돌려줍니다. 함께 조회하는 다른 이동수단 결과까지 버리지 않기 위해서입니다. */
 async function fetchDurationSeconds(url: string, signal: AbortSignal) {
-  const response = await fetch(url, { signal });
-  if (!response.ok) return null;
+  try {
+    const response = await fetch(url, { signal });
+    if (!response.ok) return null;
 
-  const payload: unknown = await response.json();
-  const duration =
-    typeof payload === 'object' && payload !== null
-      ? (payload as { durationSeconds?: unknown }).durationSeconds
-      : null;
+    const payload: unknown = await response.json();
+    const duration =
+      typeof payload === 'object' && payload !== null
+        ? (payload as { durationSeconds?: unknown }).durationSeconds
+        : null;
 
-  return typeof duration === 'number' ? duration : null;
+    return typeof duration === 'number' ? duration : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
