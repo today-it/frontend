@@ -75,6 +75,9 @@ export function useCourseInteractions({
     try {
       await likeCourse(courseId);
     } catch (error) {
+      // 이미 좋아요한 코스라는 응답은 누르려던 결과와 같으므로 누른 상태로 둡니다.
+      if (isApiError(error, 409, 'COURSE_ALREADY_LIKED')) return;
+
       setLiked(false);
       onNotice(
         isApiError(error, 401)
