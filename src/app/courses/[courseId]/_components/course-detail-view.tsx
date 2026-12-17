@@ -67,7 +67,7 @@ function CourseDetailContent({ course }: CourseDetailViewProps) {
   const summaryLine = [
     course.region,
     course.publishedAt,
-    durationLabel ? `총 예상 ${durationLabel} (저장 기준)` : null,
+    durationLabel ? `총 예상 ${durationLabel}` : null,
   ]
     .filter(Boolean)
     .join(' · ');
