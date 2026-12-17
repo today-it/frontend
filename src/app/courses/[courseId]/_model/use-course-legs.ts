@@ -89,9 +89,9 @@ export function useCourseLegs(places: CourseDetailPlace[], transport: CourseTran
 
       try {
         if (transport === 'WALKING') {
-          const walking = await fetchDurationSeconds(buildPathUrl(from, to, 'WALKING'), signal);
+          const walking = await fetchDurationSeconds(buildPathUrl(from, to, transport), signal);
 
-          return walking === null ? EMPTY_LEG : { transport: 'WALKING', durationSeconds: walking };
+          return pickFasterLeg(transport, walking, null);
         }
 
         const [selected, walking] = await Promise.all([
