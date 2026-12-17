@@ -19,7 +19,7 @@ async function fetchDistrict(place: CoursePlace, key: string) {
   const url = `${COORD_TO_REGION_URL}?x=${place.longitude}&y=${place.latitude}`;
   const response = await fetch(url, {
     headers: { Authorization: `KakaoAK ${key}` },
-    cache: 'no-store',
+    next: { revalidate: 60 * 60 * 24 },
     signal: AbortSignal.timeout(8000),
   });
 

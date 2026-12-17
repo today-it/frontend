@@ -57,7 +57,7 @@ describe('getPlaceDistricts', () => {
 
     const [, options] = fetchMock.mock.calls[0];
     expect(options?.signal).toBeInstanceOf(AbortSignal);
-    expect(options?.cache).toBe('no-store');
+    expect(options?.next).toEqual({ revalidate: 60 * 60 * 24 });
   });
 
   it('행정동이 아니라 법정동을 쓴다', async () => {
