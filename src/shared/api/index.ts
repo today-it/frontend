@@ -5,10 +5,13 @@ export {
   courseCardPlaceSchema,
   type CourseCardResponse,
   courseCardSchema,
+  type CourseDetailResponse,
+  courseDetailSchema,
   type CourseRegionResponse,
   type CoursesPage,
   courseThemeNames,
   type CourseTransport,
+  getCourseDetail,
   getPopularCourses,
   getRecommendedCourses,
   likeCourse,
@@ -18,7 +21,9 @@ export {
   recommendedCourseSchema,
   type RecommendedCoursesParams,
   type RecommendedCoursesResponse,
+  scrapCourse,
   toCourseThemeName,
+  unscrapCourse,
 } from './courses';
 export {
   getMemberProfile,
