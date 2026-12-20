@@ -28,6 +28,10 @@ export const useSessionStore = create<SessionState & SessionActions>()((set) => 
     localStorage.setItem('refreshToken', refreshToken);
     localStorage.setItem('expiresIn', String(expiresIn));
     localStorage.setItem('member', JSON.stringify(member));
+    // 서버 컴포넌트에서 조회할 때도 토큰을 붙일 수 있도록 쿠키에도 저장합니다.
+    document.cookie = `accessToken=${accessToken}; Max-Age=${expiresIn}; Path=/; SameSite=Lax${
+      location.protocol === 'https:' ? '; Secure' : ''
+    }`;
     set({ member });
   },
   loadStoredMember: () => {

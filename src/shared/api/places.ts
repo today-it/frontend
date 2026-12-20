@@ -166,10 +166,13 @@ export function placeSearchInfiniteQueryOptions(params: Omit<PlaceSearchParams, 
 
 export async function getPlaceDetail(
   placeId: number,
-  { signal }: RequestOptions = {},
+  { signal, accessToken }: RequestOptions & { accessToken?: string } = {},
 ): Promise<PlaceDetailResponse> {
   z.number().int().safe().parse(placeId);
-  const data = await apiRequest<unknown>(`/api/v1/places/${placeId}`, { signal });
+  const data = await apiRequest<unknown>(`/api/v1/places/${placeId}`, {
+    signal,
+    accessToken,
+  });
   return placeDetailSchema.parse(data);
 }
 

@@ -7,6 +7,8 @@ export interface ApiRequestOptions {
   /** JSON으로 전송할 본문 */
   body?: unknown;
   signal?: AbortSignal;
+  /** 서버 컴포넌트처럼 `localStorage`를 읽을 수 없는 곳에서 붙일 토큰 */
+  accessToken?: string;
 }
 
 /**
@@ -92,9 +94,10 @@ function buildUrl(path: string, query?: Record<string, QueryValue | readonly Que
  */
 export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
   const { method = 'GET', query, body, signal } = options;
-  // 서버 컴포넌트에서도 호출하므로 브라우저에서만 토큰을 읽습니다.
+  // 서버 컴포넌트에서도 호출하므로 전달받은 토큰이 없으면 브라우저에서만 토큰을 읽습니다.
   const accessToken =
-    typeof window === 'undefined' ? null : window.localStorage.getItem('accessToken');
+    options.accessToken ??
+    (typeof window === 'undefined' ? null : window.localStorage.getItem('accessToken'));
 
   const headers = {
     ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),

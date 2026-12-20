@@ -188,10 +188,13 @@ export type CourseDetailResponse = z.infer<typeof courseDetailSchema>;
 
 export async function getCourseDetail(
   courseId: number,
-  { signal }: RequestOptions = {},
+  { signal, accessToken }: RequestOptions & { accessToken?: string } = {},
 ): Promise<CourseDetailResponse> {
   z.number().int().positive().parse(courseId);
-  const data = await apiRequest<unknown>(`/api/v1/courses/${courseId}`, { signal });
+  const data = await apiRequest<unknown>(`/api/v1/courses/${courseId}`, {
+    signal,
+    accessToken,
+  });
   return courseDetailSchema.parse(data);
 }
 

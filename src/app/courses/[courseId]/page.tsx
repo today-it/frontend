@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
 
 import { getCourseDetail, isApiError } from '@/shared/api';
@@ -45,10 +46,13 @@ export default async function CourseDetailPage({
     );
   }
 
-  const detail = await getCourseDetail(Number(courseId)).catch((error: unknown) => {
-    if (isApiError(error, 404)) notFound();
-    throw error;
-  });
+  const accessToken = (await cookies()).get('accessToken')?.value;
+  const detail = await getCourseDetail(Number(courseId), { accessToken }).catch(
+    (error: unknown) => {
+      if (isApiError(error, 404)) notFound();
+      throw error;
+    },
+  );
   // 삭제됐거나 작성자가 아닌 사람이 보는 비공개 코스는 열람할 수 없습니다.
   if (detail.status === 'DELETED' || (detail.visibility === 'PRIVATE' && !detail.isWriter)) {
     notFound();
