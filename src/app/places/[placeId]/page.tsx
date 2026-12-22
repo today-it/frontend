@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
 
 import { getPlaceDetail, isApiError } from '@/shared/api';
@@ -20,7 +21,8 @@ export default async function PlaceDetailPage({
   const { placeId } = await params;
   if (!/^\d+$/.test(placeId) || !Number.isSafeInteger(Number(placeId))) notFound();
 
-  const detail = await getPlaceDetail(Number(placeId)).catch((error: unknown) => {
+  const accessToken = (await cookies()).get('accessToken')?.value;
+  const detail = await getPlaceDetail(Number(placeId), { accessToken }).catch((error: unknown) => {
     if (isApiError(error, 404)) notFound();
     throw error;
   });

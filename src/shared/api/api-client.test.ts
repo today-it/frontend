@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { ApiError } from './api-client';
+import { ApiError, apiRequest } from './api-client';
 import { unscrapPlace } from './places';
 
 afterEach(() => {
@@ -44,5 +44,31 @@ describe('DELETE API 요청', () => {
       message: '이미 해제된 장소입니다.',
     });
     await expect(request).rejects.toBeInstanceOf(ApiError);
+  });
+});
+
+describe('토큰 전달', () => {
+  it('전달받은 토큰을 Authorization 헤더에 붙인다', async () => {
+    vi.stubEnv('NEXT_PUBLIC_API_BASE_URL', 'https://api.test');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ success: true, data: null })));
+
+    await apiRequest('/api/v1/places/42', { accessToken: 'server-token' });
+
+    expect(fetch).toHaveBeenCalledWith(
+      'https://api.test/api/v1/places/42',
+      expect.objectContaining({ headers: { Authorization: 'Bearer server-token' } }),
+    );
+  });
+
+  it('서버에서 토큰을 전달받지 않으면 헤더 없이 요청한다', async () => {
+    vi.stubEnv('NEXT_PUBLIC_API_BASE_URL', 'https://api.test');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ success: true, data: null })));
+
+    await apiRequest('/api/v1/places/42');
+
+    expect(fetch).toHaveBeenCalledWith(
+      'https://api.test/api/v1/places/42',
+      expect.objectContaining({ headers: undefined }),
+    );
   });
 });
