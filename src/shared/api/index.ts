@@ -5,6 +5,8 @@ export {
   courseCardPlaceSchema,
   type CourseCardResponse,
   courseCardSchema,
+  type CourseDetailResponse,
+  courseDetailSchema,
   type CourseDuration,
   courseDurationSchema,
   type CourseListPageParams,
@@ -13,6 +15,7 @@ export {
   type CoursesPage,
   courseThemeNames,
   type CourseTransport,
+  getCourseDetail,
   getCourses,
   getPopularCourses,
   getRecommendedCourses,
@@ -25,8 +28,10 @@ export {
   recommendedCourseSchema,
   type RecommendedCoursesParams,
   type RecommendedCoursesResponse,
+  scrapCourse,
   serializeCourseListParams,
   toCourseThemeName,
+  unscrapCourse,
 } from './courses';
 export {
   getMemberProfile,

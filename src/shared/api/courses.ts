@@ -206,6 +206,66 @@ export async function getRecommendedCourses(
   return recommendedCoursesSchema.parse(data);
 }
 
+export const courseDetailSchema = z.object({
+  courseId: z.number().int(),
+  title: z.string().nullable(),
+  courseSummary: z.string().nullable(),
+  authorDisplayName: z.string(),
+  authorProfileImageUrl: z.string().nullable(),
+  startAt: z.string().nullable(),
+  endAt: z.string().nullable(),
+  /** 코스 단위 이동수단입니다. 장소 사이 구간마다 따로 주지는 않습니다. */
+  transport: courseTransportSchema.nullable(),
+  status: z.enum(['DRAFT', 'ACTIVE', 'DELETED']),
+  visibility: z.enum(['PUBLIC', 'PRIVATE']),
+  region: courseRegionSchema.nullable(),
+  themes: z.array(z.string()),
+  isWriter: z.boolean(),
+  liked: z.boolean(),
+  scrapped: z.boolean(),
+  beforeVisit: z.array(z.string()),
+  places: z.array(
+    z.object({
+      coursePlaceId: z.number().int(),
+      placeId: z.number().int(),
+      name: z.string(),
+      category: z.string(),
+      address: z.string(),
+      latitude: z.number(),
+      longitude: z.number(),
+      imageUrl: z.string().nullable(),
+      order: z.number().int(),
+      stayMinutes: z.number().int().nullable(),
+    }),
+  ),
+  createdAt: z.string(),
+  updatedAt: z.string().nullable(),
+});
+
+export type CourseDetailResponse = z.infer<typeof courseDetailSchema>;
+
+export async function getCourseDetail(
+  courseId: number,
+  { signal, accessToken }: RequestOptions & { accessToken?: string } = {},
+): Promise<CourseDetailResponse> {
+  z.number().int().positive().parse(courseId);
+  const data = await apiRequest<unknown>(`/api/v1/courses/${courseId}`, {
+    signal,
+    accessToken,
+  });
+  return courseDetailSchema.parse(data);
+}
+
+export async function scrapCourse(courseId: number): Promise<void> {
+  z.number().int().positive().parse(courseId);
+  await apiRequest<unknown>(`/api/v1/courses/${courseId}/scrap`, { method: 'POST' });
+}
+
+export async function unscrapCourse(courseId: number): Promise<void> {
+  z.number().int().positive().parse(courseId);
+  await apiRequest<unknown>(`/api/v1/courses/${courseId}/scrap`, { method: 'DELETE' });
+}
+
 /** 코스에 좋아요를 등록합니다. 이미 좋아요한 코스면 `409 COURSE_ALREADY_LIKED`가 발생합니다. */
 export async function likeCourse(courseId: number): Promise<void> {
   z.number().int().positive().parse(courseId);

@@ -18,6 +18,7 @@ export const iconNames = [
   'indoor',
   'map',
   'menu',
+  'more',
   'navigation',
   'parking',
   'pets',
